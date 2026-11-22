@@ -14,6 +14,24 @@ Template:
 
 ---
 
+## 2026-11-21 — Claude Code session (for Matthew Park)
+**Did:** Built the full v1 app on top of the economy core. Next.js 15 + Tailwind 4 app with landing, join (consent gate + 18+ checkbox), magic-link sign-in, Lounge (credits, dues countdown, dues form with live tier preview, daily check-in, concierge, invite link, activity), Members registry (higher-tier stats locked), member profiles (pay-to-unlock, connection requests), Connections, and Settings (delete account). Supabase migration `0001_init.sql` with all tables, RLS on every table, and `commit_economy_change`, an atomic function for every credit change. AI concierge on `claude-haiku-5-5` with tiered/neutral prompts, 10-a-day limit, cached daily greeting, and fallback lines. Daily cron route for missed deadlines. Added `docs/CONSENT.md` and `docs/RESEARCH.md` drafts and a README with setup steps.
+**Decided:** All writes go through server code with the service role; users can only read their own rows. Economy changes use optimistic concurrency (profile `version`) so two clicks can't double-spend. Missed deadlines are applied lazily on load plus by the daily job. Added a `locked_profile_viewed` event (in RESEARCH.md). Deleting an account cascades to every row, including that member's events, then logs one anonymous `account_deleted`.
+**Shared files touched:** `supabase/` (new migration and SQL tests), `lib/events/log.ts` (new), and Builder B's areas (`lib/social`, `lib/concierge`, profiles, connections, unlocks). Tifanie should review those.
+**Checked:** `npm run lint` clean, `npm test` 45 passing, `npm run build` passes, migration + RLS tests pass on a scratch Postgres 17. Public pages screenshot-checked. Not yet run against a real Supabase project, so sign-in and the member pages are untested end to end.
+**Next:** Create the Supabase project and Vercel deploy (README steps), then click through every flow with two test accounts. Research lead: rewrite `lib/concierge/prompts.ts` and `lib/consent.ts` (keep `docs/CONSENT.md` in sync). Admin view and analysis notebook still to do.
+**Open questions:** Human Subjects review answer from the professor (blocks the Nov 29 launch). CLAUDE.md says `docs/LOG.md`, but the log is still root `LOG.md`.
+
+---
+
+## 2026-11-15 — Claude Code session (for Matthew Park)
+**Did:** Added the economy core in `lib/economy` (constants, tiers, unlock cost, credits and check-ins, dues and streaks) as pure functions, with 28 Vitest tests written against the CLAUDE.md game rules. Added `package.json` (Vitest + TypeScript, `npm test` and `npm run lint`), `tsconfig.json`, and `.gitignore`. Did not scaffold Next.js yet.
+**Decided:** Dues windows are integer day numbers, and a payment is only accepted inside the open cycle window. This stops paying ahead for several cycles at once. A missed cycle resets streak and total, and tier is recalculated on every payment and reset.
+**Next:** Next.js scaffold and Vercel hello-world (Week 0), then the Supabase schema with RLS for `profiles`, `credits_ledger`, `dues_payments`, and `events`. Convert Pacific-time dates to the day-number convention in one helper before wiring up the database.
+**Open questions:** Human Subjects review (still unanswered, PLAN.md Week 0). `docs/` folder does not exist yet, although CLAUDE.md points to `docs/LOG.md`; this entry lives in root `LOG.md` for now. Should a missed deadline reset the whole streak, or only the cycle? Current code resets the whole streak, as CLAUDE.md says.
+
+---
+
 ## 2026-11-15 — Tifanie Ngo (TCSS 490), Matthew Park (TCSS 490), UW Alum
 **Did:** Settled on the Echelon concept, team roles, and v1 scope. Wrote CLAUDE.md and PLAN.md.
 **Decided:** Credits instead of real money for v1. 3-day dues cycles. AI concierge with a tiered vs. neutral experiment condition. 24-hour boosts and free trials cut from v1.
