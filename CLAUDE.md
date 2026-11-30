@@ -1,111 +1,115 @@
-Tifanie Ngo (TCSS 490), Matthew Park (TCSS 490), UW Alum
+# CLAUDE.md — Echelon (v2: Lab + Game)
 
-# CLAUDE.md — Echelon
+Standing instructions for Claude Code. Read this at the start of every session, then read the newest entries in `LOG.md` to see where we left off.
 
-Standing instructions for Claude Code. Read this at the start of every session, then read `docs/LOG.md` (latest entries first) to see where we left off.
+## What Echelon is now
 
-## What Echelon is
+Echelon is a TCSS 490 moonshot (Artifact 5, UW Tacoma, Autumn 2026) with two parts built on one set of game rules:
 
-Echelon is a status-signaling social app run as a social experiment for TCSS 490 (Artifact 5: The Moonshot, UW Tacoma, Autumn 2026). Users spend an in-app currency (**credits**, not real money) to keep a streak, climb status tiers, and unlock interactions with higher-tier users.
+1. **The Lab** — a simulation that studies Echelon's status economy as math. Rule-based simulated players follow fixed strategies or random choices, and we measure what the rules do: whether status concentrates, how fast streaks die, and whether the streak multiplier runs away.
+2. **The Game** — a single-player, fully transparent version of Echelon that labels every pressure tactic as it happens ("this countdown is designed to make you pay"), so players learn to spot the same patterns in real apps. An AI **Pattern Guide** explains each tactic in plain language.
 
-**Research question:** How much effort and in-app currency will people give up for the appearance of higher status, and does an AI that treats them differently by tier change that behavior?
-
-Every feature exists to serve that question. If a feature doesn't generate useful data or make the status hierarchy feel real, it is out of scope for v1.
+**Why the change:** v1 was a social experiment on real users. Our professors asked us not to launch it, not to run a study, and not to use a condescending concierge. v2 keeps the economy code and most of the UI and points them at teaching and analysis instead. See `LOG.md`, 2026-11-29.
 
 ## Hard rules (never break these)
 
-- **No real money in v1.** Credits only. The Stripe flow, if built, runs in test mode with test cards and is demo-only.
-- **18+ only.** Signup requires an age confirmation checkbox.
-- **Consent first.** Users see the consent notice (`docs/CONSENT.md`) before creating an account. No account without accepting it.
-- **No PII in analytics.** The `events` table stores user IDs only, never emails, names, or free text from users. Exports for analysis use hashed IDs.
-- **Secrets stay server-side.** The Anthropic API key and Supabase service key live in environment variables and are only used in server code (API routes / server actions). Never import them into client components. Never commit `.env*` files.
-- **The AI concierge never insults users on personal traits** (appearance, race, gender, religion, disability, etc.). Snobbery is about tier, streak, and credits only.
-- **Delete on request.** A user can delete their account and all their rows from Settings.
+- **No real users are studied.** No accounts, no sign-up, no recruiting, no surveys, no analytics, no event logging. The Game is something anyone can play; it records nothing about them.
+- **No player data leaves the browser except what the Pattern Guide needs.** Game state lives in memory (optionally `localStorage` for "resume game", wrapped in try/catch). Calls to the guide send structured game context only (pattern ID, tier, streak, day number), never free text typed by the player, never identifiers. The server never logs request bodies.
+- **Simulated players are rule-based only.** Rivals and Lab players are driven by the strategies in `lib/sim/strategies.ts` (fixed rules + seeded randomness). **A language model must never play, speak as, or make decisions for a member.** This is a direct instruction from our professors.
+- **The AI never pressures anyone.** The Pattern Guide is honest, neutral, and educational. It never urges the player to pay, never mocks or praises them by tier, and never comments on personal traits. It explains the tactic, not the person.
+- **Every pressure is labeled.** If a feature in the Game applies pressure (countdown, loss warning, rank drop, lock, "almost there" nudge), it must show its pattern label at the moment it appears. No unlabeled pressure, ever.
+- **Secrets stay server-side.** `ANTHROPIC_API_KEY` is only read in `app/api/*` route code. Never import it into client components. Never commit `.env*`.
+- **Claims about real apps must be sourced.** Real-world examples in `content/patterns.ts` come from `docs/CATALOG.md`, which lists a source for each one.
 
-## Stack (proposed — update this section if the team changes it)
+## Stack
 
-- **Frontend + server:** Next.js (App Router, TypeScript), Tailwind
-- **Database + auth:** Supabase (Postgres, Row Level Security on every table)
-- **AI:** Anthropic API, model `claude-haiku-5-5` for the concierge (cheap and fast), called only from server code
-- **Hosting:** Vercel, with env vars set in the Vercel dashboard
-- **Analysis:** SQL views in Supabase + a small Python notebook in `analysis/`
+- **Next.js** (App Router, TypeScript, Tailwind) on **Vercel**
+- **No database.** Supabase has been removed.
+- **Anthropic API**, model `claude-haiku-5-5`, called only from `app/api/guide` (and `app/api/explain` if built)
+- **Charts:** Recharts in the Lab
+- **Tests:** Vitest
 
 ## Repository layout
 
 ```
-/app              Next.js routes (pages + API routes)
-/components       UI components
-/lib/economy      Credits, dues, streaks, tier calculation (pure functions, unit tested)
-/lib/social       Connections, pay-to-view unlocks, messaging
-/lib/concierge    AI concierge: prompts per tier, rate limiting, API call
-/lib/events       Event logging helper (the ONLY way to write to `events`)
-/supabase         SQL migrations and RLS policies
-/analysis         Data export + analysis notebook
-/docs             PLAN.md, LOG.md, CONSENT.md, RESEARCH.md
+/app
+  /page.tsx            Landing: what Echelon is, links to Game and Lab
+  /game                The transparent single-player game
+  /lab                 Interactive simulation + charts
+  /findings            Pre-registered questions and results (static)
+  /api/guide           Pattern Guide (server-only AI call)
+  /api/explain         (stretch) AI plain-language summary of a Lab run
+/components            UI (TierBadge, Countdown, DuesForm carry over from v1)
+/lib/economy           Game rules — UNCHANGED pure functions from v1, still the source of truth
+/lib/sim               Simulation engine: rng, strategies, runner, metrics
+/lib/game              Game loop: turns, rivals, pressure triggers
+/lib/guide             Guide prompt, pattern context builder, fallback text
+/content/patterns.ts   Pattern cards: name, what it does, real-world examples (owner: research lead)
+/scripts/run-prereg.ts Runs the pre-registered experiments and writes results JSON
+/docs                  CATALOG.md, PREREG.md, FINDINGS.md, PROPOSAL.md (v1, kept for history)
 ```
 
-## Game rules (source of truth — code must match this)
+## Game rules (unchanged from v1 — code in lib/economy must match)
 
-**Credits**
-- New users start with 100 credits.
-- Daily check-in: +10 credits (once per calendar day, Pacific time).
-- Successful invite (invitee completes signup): +50 credits.
-- Credits can never go negative.
-
-**Dues and streaks**
-- A dues **cycle** is 3 days (compressed from the original "monthly" idea so streaks matter within the study window).
-- Minimum dues per cycle: 20 credits. Users may pay more.
-- Paying dues before the cycle ends extends the streak by 1. Missing the deadline resets the streak to 0.
-
-**Status score and tiers**
+- Start with 100 credits. Daily check-in: +10. Credits never go negative.
+- Dues cycle: 3 days. Minimum dues: 20 credits; paying more is allowed.
+- Paying inside the open cycle: streak +1. Missing the deadline: streak and dues total reset to 0.
 - `status_score = total_dues_paid_this_streak * (1 + 0.25 * streak)`
-- Tiers by status score:
-  | Tier | Score |
-  |---|---|
-  | Commoner | 0–49 |
-  | Gentry | 50–149 |
-  | Aristocrat | 150–349 |
-  | Elite | 350–749 |
-  | Sovereign | 750+ |
-- Tier is recalculated on every dues payment and every streak reset.
+- Tiers: Commoner 0–49 · Gentry 50–149 · Aristocrat 150–349 · Elite 350–749 · Sovereign 750+
+- Viewing a higher-tier profile costs 30 credits per tier gap.
+- **Removed in v2:** invite reward (no real users to invite).
 
-**Interaction gating**
-- Users can freely view and connect with users at their own tier or lower.
-- To view a higher-tier user's full profile and status, pay a flat **30 credits per tier gap** (e.g. Gentry → Elite = 2 gaps = 60 credits). An unlock lasts until the viewer's or target's tier changes.
-- Connection requests to higher tiers require an unlock first.
+The Lab may run these rules with **different parameters** (e.g. multiplier 0, 0.1, 0.5) for comparison. Do this by passing a `Rules` object into the sim, not by editing `constants.ts`. `constants.ts` stays the default rule set the Game uses.
 
-**Out of scope for v1:** 24-hour boosts, free trials, real payments. Add only if the team agrees and records it in `docs/LOG.md`.
+## The Lab
 
-## The AI concierge
+**Strategies** (`lib/sim/strategies.ts`) — each is a pure function `(account, day, rng) => Action`:
+- `minimumPayer` — always pays exactly 20 on the first day of the window
+- `maxPayer` — pays everything it can afford each cycle
+- `forgetful(p)` — like minimumPayer, but misses a cycle with probability p
+- `lateRiser` — pays on the last possible day (tests deadline edge cases)
+- `quitter` — stops paying permanently after its first reset
+- `unlockHunter` — pays minimum dues, spends the rest unlocking higher tiers
+- `random` — pays a random affordable amount or skips, uniformly
 
-- One concierge per user, shown on the home screen. It greets the user, comments on their standing, and nudges them about dues and upgrades.
-- Tone is set by tier (prompts live in `lib/concierge/prompts.ts`, written by the research lead): curt and condescending at Commoner, warmer at each tier, fawning at Sovereign.
-- **Experiment condition:** each user is randomly assigned at signup to `concierge_condition = 'tiered'` or `'neutral'` (neutral = same polite tone at every tier). Never change a user's condition after signup.
-- Rate limit: 10 concierge messages per user per day. Cache the daily greeting.
-- Log every concierge message shown as an event (type and tier only, not the text).
+**Runner** (`lib/sim/runner.ts`) — `runSimulation({ rules, population, days, seed })` returns per-day snapshots. Must be deterministic: same seed, same result. Use the seeded RNG in `lib/sim/rng.ts`, never `Math.random()`.
 
-## Event logging
+**Metrics** (`lib/sim/metrics.ts`) — Gini coefficient of status score, share of total status held by the top 10%, tier distribution per day, streak survival curve, days-to-Sovereign by strategy, score lost per reset.
 
-All research data goes through `lib/events/log.ts`. Log at minimum:
-`signup`, `checkin`, `dues_paid` (amount), `streak_reset`, `tier_changed` (from, to), `unlock_purchased` (gaps, cost), `connection_requested`, `connection_accepted`, `concierge_shown`, `account_deleted`.
+The Lab runs in the browser (it's pure TypeScript), so visitors can change parameters and rerun instantly.
 
-If you add a feature that changes user behavior, add an event for it and note it in `docs/RESEARCH.md`.
+## The Game
+
+- One run is 30 in-game days, one click per day, so a full game takes about 10 minutes.
+- The player shares a leaderboard with ~25 rivals driven by Lab strategies (with invented display names; no real people).
+- **Pressure triggers** (`lib/game/pressures.ts`) fire on game events. Each has a `patternId` that maps to a card in `content/patterns.ts`:
+  `countdown`, `streak_loss_warning`, `rank_drop`, `rival_overtake`, `locked_profile`, `almost_next_tier`, `reset_shame`
+- When a pressure fires, the UI shows the pressure *and* its label, plus a "Why does this work?" button that asks the Pattern Guide.
+- **End-of-game debrief:** which patterns appeared, how many credits went to dues and unlocks, and how the player's run compares to the Lab's strategies. Computed in the browser, never sent anywhere except as structured counts if the guide writes the summary.
+
+## The Pattern Guide (AI)
+
+- Server route `app/api/guide` takes `{ patternId, tier, streak, day, creditsSpentOnStatus? }` and returns 2–3 sentences.
+- System prompt (`lib/guide/prompt.ts`): explain what the tactic is, why it works psychologically (e.g. loss aversion, social comparison, artificial scarcity), and one real-world example **taken only from the pattern card passed in** — never invent apps or statistics.
+- Validate the request body; reject unknown `patternId`s.
+- Rate limit by IP in memory (e.g. 30 calls per 10 minutes). Cache responses by `(patternId, tier bucket)`.
+- If the API fails, the key is missing, or the limit is hit, show the pattern card's written explanation instead. The Game must work fully with no API key.
 
 ## Team and ownership
 
 | Area | Owner |
 |---|---|
-| Economy: auth, credits, dues, streaks, tiers, leaderboard | Builder A |
-| Social: profiles, connections, unlocks, concierge integration | Builder B |
-| Research: question, metrics, consent text, concierge prompts, recruiting | Research lead (not enrolled) |
+| Lab: `lib/sim`, `/lab`, `/findings`, `scripts/run-prereg.ts` | Builder A |
+| Game: `lib/game`, `/game`, Pattern Guide route + UI | Builder B |
+| Content: `content/patterns.ts`, `docs/CATALOG.md`, guide prompt wording, playtesting | Research lead |
 
-Stay inside your area's folders when possible. Changes to shared files (`supabase/`, `lib/events/`, this file) need a note in the log.
+`lib/economy` and this file are shared; changes need a LOG entry.
 
 ## How to work in this repo
 
 - Before coding, restate the task and list the files you plan to touch.
-- Economy logic in `lib/economy` is pure functions with unit tests. Write the test first.
-- Every schema change is a new migration file in `supabase/migrations`; never edit an old one.
-- Every new table gets RLS policies in the same migration.
-- Run `npm run lint && npm test` before saying a task is done.
-- **At the end of every session, append an entry to `docs/LOG.md`**: date, who, what changed, what's next, any open questions. This is required by the assignment.
+- **Commit small and often**, one working piece per commit, with a clear message. No more single giant commits.
+- Sim and economy code: write the test first. Every sim test uses a fixed seed.
+- Do not change the pre-registered questions or settings in `docs/PREREG.md` after the first real run. If something must change, add a dated note explaining why.
+- Run `npm run lint && npm test && npm run build` before saying a task is done.
+- **At the end of every session, append an entry to `LOG.md`**: date, who, what changed, what's next, open questions.
