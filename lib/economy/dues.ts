@@ -1,9 +1,9 @@
-import { DUES_CYCLE_DAYS, MIN_DUES, STARTING_CREDITS } from "./constants";
+import { DEFAULT_RULES, type Rules } from "./rules";
 import { applyCredits } from "./credits";
 import { statusScore, tierForScore, type Tier } from "./tiers";
 
 // Days are integers counted from a fixed origin (the caller converts dates to day numbers).
-// A cycle window for the open cycle is (cycleEndDay - DUES_CYCLE_DAYS, cycleEndDay].
+// A cycle window for the open cycle is (cycleEndDay - duesCycleDays, cycleEndDay].
 export type Account = {
   credits: number;
   streak: number;
@@ -19,28 +19,28 @@ export class DuesError extends Error {
   }
 }
 
-export function newAccount(today: number): Account {
+export function newAccount(today: number, rules: Rules = DEFAULT_RULES): Account {
   return {
-    credits: STARTING_CREDITS,
+    credits: rules.startingCredits,
     streak: 0,
     totalDuesThisStreak: 0,
-    cycleEndDay: today + DUES_CYCLE_DAYS,
+    cycleEndDay: today + rules.duesCycleDays,
     tier: "Commoner",
   };
 }
 
-function withTier(account: Account): Account {
+function withTier(account: Account, rules: Rules): Account {
   return {
     ...account,
-    tier: tierForScore(statusScore(account.totalDuesThisStreak, account.streak)),
+    tier: tierForScore(statusScore(account.totalDuesThisStreak, account.streak, rules), rules),
   };
 }
 
-export function payDues(account: Account, amount: number, today: number): Account {
-  if (amount < MIN_DUES) {
-    throw new DuesError(`Minimum dues is ${MIN_DUES} credits`);
+export function payDues(account: Account, amount: number, today: number, rules: Rules = DEFAULT_RULES): Account {
+  if (amount < rules.minDues) {
+    throw new DuesError(`Minimum dues is ${rules.minDues} credits`);
   }
-  const windowStart = account.cycleEndDay - DUES_CYCLE_DAYS;
+  const windowStart = account.cycleEndDay - rules.duesCycleDays;
   if (today <= windowStart || today > account.cycleEndDay) {
     throw new DuesError("Dues can only be paid during the open cycle");
   }
@@ -50,21 +50,21 @@ export function payDues(account: Account, amount: number, today: number): Accoun
     credits,
     streak: account.streak + 1,
     totalDuesThisStreak: account.totalDuesThisStreak + amount,
-    cycleEndDay: account.cycleEndDay + DUES_CYCLE_DAYS,
-  });
+    cycleEndDay: account.cycleEndDay + rules.duesCycleDays,
+  }, rules);
 }
 
 // Call once per day (or whenever the account is loaded).
 // If the open cycle has ended without a payment, reset the streak and advance the
 // cycle so that it contains `today`.
-export function resolveMissedCycle(account: Account, today: number): Account {
+export function resolveMissedCycle(account: Account, today: number, rules: Rules = DEFAULT_RULES): Account {
   if (today <= account.cycleEndDay) return account;
   const behind = today - account.cycleEndDay;
-  const cyclesToAdvance = Math.ceil(behind / DUES_CYCLE_DAYS);
+  const cyclesToAdvance = Math.ceil(behind / rules.duesCycleDays);
   return withTier({
     ...account,
     streak: 0,
     totalDuesThisStreak: 0,
-    cycleEndDay: account.cycleEndDay + cyclesToAdvance * DUES_CYCLE_DAYS,
-  });
+    cycleEndDay: account.cycleEndDay + cyclesToAdvance * rules.duesCycleDays,
+  }, rules);
 }

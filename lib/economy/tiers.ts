@@ -1,19 +1,16 @@
-import { STREAK_MULTIPLIER_PER_STREAK } from "./constants";
+import { DEFAULT_RULES, type Rules } from "./rules";
 
 export const TIERS = ["Commoner", "Gentry", "Aristocrat", "Elite", "Sovereign"] as const;
 export type Tier = (typeof TIERS)[number];
 
-// Lowest score that reaches each tier. Index matches TIERS.
-const TIER_FLOORS: readonly number[] = [0, 50, 150, 350, 750];
-
-export function statusScore(totalDuesThisStreak: number, streak: number): number {
-  return totalDuesThisStreak * (1 + STREAK_MULTIPLIER_PER_STREAK * streak);
+export function statusScore(totalDuesThisStreak: number, streak: number, rules: Rules = DEFAULT_RULES): number {
+  return totalDuesThisStreak * (1 + rules.streakMultiplier * streak);
 }
 
-export function tierForScore(score: number): Tier {
+export function tierForScore(score: number, rules: Rules = DEFAULT_RULES): Tier {
   let index = 0;
-  for (let i = 0; i < TIER_FLOORS.length; i++) {
-    if (score >= TIER_FLOORS[i]) index = i;
+  for (let i = 0; i < rules.tierFloors.length; i++) {
+    if (score >= rules.tierFloors[i]) index = i;
   }
   return TIERS[index];
 }
@@ -27,8 +24,8 @@ export function isTier(value: string): value is Tier {
 }
 
 // The next tier up and how many status points it takes to reach it. Null at Sovereign.
-export function nextTier(score: number): { tier: Tier; pointsNeeded: number } | null {
-  const i = tierIndex(tierForScore(score));
+export function nextTier(score: number, rules: Rules = DEFAULT_RULES): { tier: Tier; pointsNeeded: number } | null {
+  const i = tierIndex(tierForScore(score, rules));
   if (i >= TIERS.length - 1) return null;
-  return { tier: TIERS[i + 1], pointsNeeded: Math.ceil(TIER_FLOORS[i + 1] - score) };
+  return { tier: TIERS[i + 1], pointsNeeded: Math.ceil(rules.tierFloors[i + 1] - score) };
 }

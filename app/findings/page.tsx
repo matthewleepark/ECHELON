@@ -1,0 +1,151 @@
+import type { Metadata } from "next";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import Link from "next/link";
+import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
+
+export const metadata: Metadata = { title: "Findings · Echelon" };
+
+type Spread = { mean: number | null; min: number | null; max: number | null };
+// Shape written by scripts/run-prereg.ts (numbers rounded; NaN becomes null).
+type Results = {
+  generatedAt: string;
+  settings: { players: number; days: number; seeds: number[] };
+  q1_concentration: { giniDay90: Spread; top10ShareDay90: Spread };
+  q2_streaks: Record<string, { medianLostStreakCycles: Spread; survivalAtDay30: Spread; survivalAtEnd: Spread }>;
+  q3_multiplier: Record<string, { gini: Spread; top10Share: Spread }>;
+  q4_pay_more_vs_reliably: Record<
+    string,
+    { medianDayReachedSovereign: Spread; shareReachedSovereign: Spread; timesLostSovereign: Spread }
+  >;
+  q5_cost_of_a_reset: { tier: string; resets: Spread; averageScoreLost: Spread }[];
+};
+
+function loadResults(): Results | null {
+  const file = join(process.cwd(), "docs", "results", "prereg.json");
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Results;
+  } catch {
+    return null;
+  }
+}
+
+const n = (s: Spread, digits = 2) =>
+  s.mean === null ? "n/a" : `${s.mean.toFixed(digits)} (${s.min?.toFixed(digits)}–${s.max?.toFixed(digits)})`;
+const p = (s: Spread) =>
+  s.mean === null ? "n/a" : `${Math.round(s.mean * 100)}% (${Math.round((s.min ?? 0) * 100)}–${Math.round((s.max ?? 0) * 100)}%)`;
+
+const QUESTIONS = [
+  {
+    id: "Q1",
+    title: "Does status concentrate?",
+    measure: "Gini coefficient of status score at day 90, and the share held by the top 10%.",
+  },
+  {
+    id: "Q2",
+    title: "How fast do streaks die?",
+    measure: "Median lost-streak length for forgetful(0.1) and forgetful(0.25), and streak survival.",
+  },
+  {
+    id: "Q3",
+    title: "Does the 0.25 multiplier run away?",
+    measure: "Gini and top-10% share with the multiplier at 0, 0.1, 0.25, and 0.5.",
+  },
+  {
+    id: "Q4",
+    title: "Does paying more beat paying reliably?",
+    measure: "Days to Sovereign for maxPayer vs. minimumPayer, and how often each loses it.",
+  },
+  {
+    id: "Q5",
+    title: "What does one reset cost?",
+    measure: "Average status score lost per reset, by tier at the time of the reset.",
+  },
+];
+
+function Result({ id, r }: { id: string; r: Results }) {
+  const rows: [string, string][] =
+    id === "Q1"
+      ? [
+          ["Gini at day 90", n(r.q1_concentration.giniDay90)],
+          ["Top 10% share at day 90", p(r.q1_concentration.top10ShareDay90)],
+        ]
+      : id === "Q2"
+        ? Object.entries(r.q2_streaks).flatMap(([k, v]): [string, string][] => [
+            [`${k}: median lost streak (cycles)`, n(v.medianLostStreakCycles, 1)],
+            [`${k}: never lost a streak by day 30`, p(v.survivalAtDay30)],
+            [`${k}: never lost a streak by the end`, p(v.survivalAtEnd)],
+          ])
+        : id === "Q3"
+          ? Object.entries(r.q3_multiplier).map(([m, v]): [string, string] => [
+              `Multiplier ${m}`,
+              `Gini ${n(v.gini)} · top 10% ${p(v.top10Share)}`,
+            ])
+          : id === "Q4"
+            ? Object.entries(r.q4_pay_more_vs_reliably).flatMap(([k, v]): [string, string][] => [
+                [`${k}: median day reaching Sovereign`, n(v.medianDayReachedSovereign, 1)],
+                [`${k}: share that reached it`, p(v.shareReachedSovereign)],
+                [`${k}: times lost Sovereign`, n(v.timesLostSovereign, 1)],
+              ])
+            : r.q5_cost_of_a_reset.map((t): [string, string] => [
+                t.tier,
+                `${n(t.averageScoreLost, 0)} points lost on average, over ${n(t.resets, 0)} resets per run`,
+              ]);
+  return (
+    <dl className="mt-3 divide-y divide-line text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex flex-wrap justify-between gap-2 py-1.5">
+          <dt className="text-mute">{k}</dt>
+          <dd className="tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default function FindingsPage() {
+  const results = loadResults();
+  return (
+    <div className="mx-auto max-w-4xl px-4">
+      <SiteHeader />
+      <main className="pt-8">
+        <p className="eyebrow">Findings</p>
+        <h1 className="mt-2 font-display text-5xl font-semibold">Pre-registered questions</h1>
+        <p className="mt-3 text-mute">
+          We wrote these questions, the exact settings, and our predictions before running anything (see{" "}
+          <code className="text-cream">docs/PREREG.md</code>). Being wrong is a fine result.
+        </p>
+
+        {results ? (
+          <p className="panel mt-6 text-sm text-mute">
+            Results from {results.settings.players.toLocaleString()} simulated players over {results.settings.days} days,
+            seeds {results.settings.seeds[0]}–{results.settings.seeds.at(-1)}. Each value is the mean across seeds, with
+            the lowest and highest seed in brackets.
+          </p>
+        ) : (
+          <p className="panel mt-6 text-sm text-mute">
+            The pre-registered run hasn&apos;t happened yet. Results appear here once predictions are locked in and{" "}
+            <code className="text-cream">npm run prereg</code> has been run. Meanwhile, try the rules yourself in the{" "}
+            <Link href="/lab" className="text-gold underline">
+              Lab
+            </Link>
+            .
+          </p>
+        )}
+
+        <ol className="mt-6 space-y-4">
+          {QUESTIONS.map((q) => (
+            <li key={q.id} className="panel">
+              <p className="eyebrow">{q.id}</p>
+              <h2 className="mt-1 font-display text-3xl font-semibold">{q.title}</h2>
+              <p className="mt-1 text-sm text-mute">{q.measure}</p>
+              {results ? <Result id={q.id} r={results} /> : <p className="mt-3 text-sm text-mute">Not run yet.</p>}
+            </li>
+          ))}
+        </ol>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

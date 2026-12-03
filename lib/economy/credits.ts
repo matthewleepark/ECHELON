@@ -1,4 +1,4 @@
-import { CHECKIN_REWARD } from "./constants";
+import { DEFAULT_RULES, type Rules } from "./rules";
 
 export class InsufficientCredits extends Error {
   constructor(message = "Not enough credits") {
@@ -24,12 +24,13 @@ export function checkIn(
   balance: number,
   lastCheckin: string | null,
   today: string,
+  rules: Rules = DEFAULT_RULES,
 ): { balance: number; lastCheckin: string | null; awarded: boolean } {
   if (!canCheckIn(lastCheckin, today)) {
     return { balance, lastCheckin, awarded: false };
   }
   return {
-    balance: applyCredits(balance, CHECKIN_REWARD),
+    balance: applyCredits(balance, rules.checkinReward),
     lastCheckin: today,
     awarded: true,
   };

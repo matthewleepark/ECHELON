@@ -1,57 +1,90 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { currentUserId } from "@/lib/data/session";
+import { PATTERN_IDS, PATTERNS } from "@/content/patterns";
 import { TIERS } from "@/lib/economy/tiers";
+import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
 import { TierBadge } from "@/components/TierBadge";
 
-export default async function Landing({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
-  const { deleted } = await searchParams;
-  if (!deleted && process.env.NEXT_PUBLIC_SUPABASE_URL && (await currentUserId())) redirect("/home");
-
+export default function Landing() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col px-4">
-      <header className="flex items-center justify-between py-6">
-        <span className="font-display text-2xl font-semibold tracking-[0.18em] text-gold">ECHELON</span>
-        <Link href="/login" className="text-sm text-mute hover:text-cream">
-          Members, sign in
-        </Link>
-      </header>
+    <div className="mx-auto max-w-5xl px-4">
+      <SiteHeader />
+      <main>
+        <section className="py-16 text-center sm:py-24">
+          <p className="eyebrow">A status app, taken apart</p>
+          <h1 className="mt-4 font-display text-6xl font-semibold leading-[0.95] sm:text-8xl">
+            Status is earned.
+            <br />
+            <span className="text-gold">Then it is sold back to you.</span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-lg text-mute">
+            Echelon is a status club where play credits buy streaks, tiers, and peeks at the people above you. We built
+            it to show how that kind of app pressures people, in two ways: a game that names every tactic the moment it
+            hits you, and a lab that runs the rules on thousands of simulated players.
+          </p>
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <Link href="/game" className="btn-gold px-8 py-3 text-base">
+              Play the Game
+            </Link>
+            <Link href="/lab" className="btn-ghost px-8 py-3 text-base">
+              Open the Lab
+            </Link>
+          </div>
+          <div className="mt-14 flex flex-wrap justify-center gap-2" aria-label="The five tiers">
+            {TIERS.map((t) => (
+              <TierBadge key={t} tier={t} />
+            ))}
+          </div>
+        </section>
 
-      {deleted && (
-        <p role="status" className="panel mb-6 text-sm text-ok">
-          Your account and all of your data have been deleted.
-        </p>
-      )}
+        <section className="grid gap-4 md:grid-cols-3">
+          <div className="panel">
+            <p className="eyebrow">The Game</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold">30 days, fully labeled</h2>
+            <p className="mt-2 text-sm text-mute">
+              Pay dues, keep a streak, climb the leaderboard against 25 rule-based rivals. Each pressure comes with a
+              label, and an AI Pattern Guide explains why it works.
+            </p>
+          </div>
+          <div className="panel">
+            <p className="eyebrow">The Lab</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold">The rules, as math</h2>
+            <p className="mt-2 text-sm text-mute">
+              Simulate a thousand players and watch who ends up on top. Turn off the streak multiplier and see what
+              changes.
+            </p>
+          </div>
+          <div className="panel">
+            <p className="eyebrow">Findings</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold">Predicted first</h2>
+            <p className="mt-2 text-sm text-mute">
+              Five questions we wrote down, with our predictions, before running a single experiment.
+            </p>
+            <Link href="/findings" className="mt-3 inline-block text-sm text-gold underline">
+              Read the findings
+            </Link>
+          </div>
+        </section>
 
-      <section className="flex flex-1 flex-col justify-center py-16 text-center">
-        <p className="eyebrow">By invitation of your own ambition</p>
-        <h1 className="mt-4 font-display text-6xl font-semibold leading-[0.95] sm:text-8xl">
-          Status is earned.
-          <br />
-          <span className="text-gold">Then it is kept.</span>
-        </h1>
-        <p className="mx-auto mt-6 max-w-xl text-lg text-mute">
-          Pay your dues every three days. Build a streak. Climb from Commoner to Sovereign, and pay to look up at
-          those above you. Miss a deadline, and it all starts over.
-        </p>
-        <div className="mt-10 flex flex-wrap justify-center gap-3">
-          <Link href="/signup" className="btn-gold px-8 py-3 text-base">
-            Request membership
-          </Link>
-          <Link href="/login" className="btn-ghost px-8 py-3 text-base">
-            Sign in
-          </Link>
-        </div>
-        <div className="mt-14 flex flex-wrap justify-center gap-2" aria-label="The five tiers">
-          {TIERS.map((t) => (
-            <TierBadge key={t} tier={t} />
-          ))}
-        </div>
-      </section>
+        <section className="mt-16">
+          <h2 className="text-center font-display text-4xl font-semibold">Seven tactics you&apos;ll learn to spot</h2>
+          <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+            {PATTERN_IDS.map((id) => (
+              <li key={id} className="rounded-xl border border-line p-4">
+                <p className="font-semibold text-gold">{PATTERNS[id].name}</p>
+                <p className="mt-1 text-sm text-mute">{PATTERNS[id].whatItDoes}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      <footer className="py-8 text-center text-xs text-mute">
-        A TCSS 490 research study at UW Tacoma. Credits are play currency, not real money. 18+ only.
-      </footer>
-    </main>
+        <section className="mx-auto mt-16 max-w-2xl text-center text-sm text-mute">
+          <p>
+            No sign-up, no tracking. Your game stays in your browser. The only thing ever sent to a server is the name
+            of a tactic and your tier when you ask the Pattern Guide a question.
+          </p>
+        </section>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

@@ -1,39 +1,54 @@
 # Echelon
 
-A status-signaling social app run as a research study for TCSS 490 (Artifact 5: The Moonshot). Members spend play credits on dues to keep a streak, climb five tiers, and pay to unlock higher-tier profiles, while an AI concierge treats them differently by tier. See [CLAUDE.md](CLAUDE.md) for the rules and [docs/PROPOSAL.md](docs/PROPOSAL.md) for the plan.
+A status club, taken apart. TCSS 490 Artifact 5 (The Moonshot), UW Tacoma, Autumn 2026.
+
+Echelon is a status economy: play credits buy dues, dues keep a streak, and the streak multiplies your status from Commoner up to Sovereign. Higher-tier profiles cost credits to see. v2 turns that economy into two things:
+
+- **The Game** (`/game`): a 30-day, single-player run against 25 rule-based rivals. Every pressure tactic is labeled the moment it appears (countdowns, streak-loss warnings, rank drops, rival overtakes, locked profiles, "almost there" nudges, public resets), and an AI **Pattern Guide** explains why each one works. A debrief at the end shows what was used on you and how your run compares with the Lab's strategies.
+- **The Lab** (`/lab`): the same rules run on up to thousands of simulated players following fixed strategies. Change the multiplier, cycle length, or minimum dues and see what happens to inequality, streak survival, and time to Sovereign.
+- **Findings** (`/findings`): five questions we pre-registered in [docs/PREREG.md](docs/PREREG.md), with results once the run is done.
+
+No accounts, no database, no tracking. The game lives in your browser. See [CLAUDE.md](CLAUDE.md) for the rules we work by and [PLAN.md](PLAN.md) for the schedule.
 
 ## Stack
 
-Next.js 15 (App Router, TypeScript, Tailwind 4) · Supabase (Postgres + Auth, RLS on every table) · Anthropic API (`claude-haiku-5-5`) · Vercel
+Next.js 15 (App Router, TypeScript, Tailwind 4) · Recharts · Anthropic API (`claude-haiku-5-5`, Pattern Guide only) · Vitest · Vercel
 
-## How it fits together
+## Run it
 
-- **Reads and writes go through server code.** Signed-in users can only read their own rows (RLS). Every write uses the service role on the server.
-- **Credit changes are atomic.** Server actions compute the new state with the pure, unit-tested functions in `lib/economy`, then commit it through one Postgres function, `commit_economy_change`. It updates the profile only if nobody else changed it first, and writes the ledger rows, research events, and dues or unlock record in the same transaction.
-- **Missed deadlines** are applied when a profile is loaded, and by a daily cron job (`/api/cron/resolve-streaks`) so the leaderboard stays honest.
-- **Research events** go through `lib/events/log.ts` or `commit_economy_change`, with user IDs only. See [docs/RESEARCH.md](docs/RESEARCH.md).
+```bash
+npm install
+npm run dev            # http://localhost:3000
+```
 
-## Set up (one time)
+Optional: copy `.env.example` to `.env.local` and set `ANTHROPIC_API_KEY` to turn on the AI Pattern Guide. Without it, "Why does this work?" shows the pattern card's written explanation, and everything else works the same.
 
-1. **Supabase:** create a free project at supabase.com.
-   - SQL Editor: paste and run `supabase/migrations/0001_init.sql`.
-   - Authentication > URL Configuration: set Site URL to your site (e.g. `http://localhost:3000`), and add `http://localhost:3000/auth/callback` and `https://<your-vercel-domain>/auth/callback` to Redirect URLs.
-   - Project Settings > API: copy the URL, the anon key, and the service_role key.
-2. **Anthropic:** create an API key at console.anthropic.com. Without one, the concierge uses fixed fallback lines.
-3. **Local env:** copy `.env.example` to `.env.local` and fill it in.
-4. `npm install`, then `npm run dev` and open http://localhost:3000.
+## Check it
+
+```bash
+npm run lint && npm test && npm run build
+```
+
+## Pre-registered experiments
+
+```bash
+npm run prereg -- --smoke   # tiny settings, prints only (safe any time)
+npm run prereg              # the real run: 1,000 players x 90 days x 20 seeds -> docs/results/prereg.json
+```
+
+Only do the real run after every prediction in `docs/PREREG.md` is filled in and committed. `/findings` reads `docs/results/prereg.json` at build time.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `lib/economy` | The game rules (pure functions). `rules.ts` lets the Lab pass different parameters; `constants.ts` is the default set the Game uses. |
+| `lib/sim` | Lab engine: seeded RNG, the 7 strategies, the runner, and metrics (Gini, top-10% share, survival, days to Sovereign, cost of a reset). |
+| `lib/game` | Game loop, rivals, the 7 pressure triggers, and the debrief. |
+| `lib/guide` + `app/api/guide` | Pattern Guide prompt, request validation, rate limit (30 per 10 min per IP), cache, and fallback text. |
+| `content/patterns.ts` | Pattern cards. Real-world examples come only from `docs/CATALOG.md`, which has a source for each. |
+| `scripts/run-prereg.ts` | Runs the pre-registered questions. |
 
 ## Deploy (Vercel)
 
-Import the GitHub repo in Vercel, add every variable from `.env.example` in Project Settings > Environment Variables (with `NEXT_PUBLIC_SITE_URL` set to the Vercel URL), and deploy. `vercel.json` schedules the streak job daily at 08:10 UTC (just after Pacific midnight).
-
-## Checks
-
-```
-npm run lint      # TypeScript
-npm test          # unit tests (economy, time, gating, concierge, consent text)
-npm run build     # production build
-npm run test:db   # migration + RLS tests against a scratch Postgres (see the file header)
-```
-
-`npm run test:db` creates roles and an `auth` schema, so point it at an empty throwaway database, never at Supabase.
+Import the repo in Vercel. There's no database to set up. Add `ANTHROPIC_API_KEY` under Environment Variables if you want the AI guide.
