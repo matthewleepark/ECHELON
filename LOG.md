@@ -12,6 +12,43 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-02 — Claude Code session (for Matthew Park)
+**Did:** Built v2 end to end from CLAUDE.md and PLAN.md.
+- **Teardown:** removed Supabase, auth pages, middleware, server actions, member pages, event logging, consent, cron + `vercel.json`, the v1 concierge, `lib/social`, and their tests. Removed `@supabase/*` and the `test:db` script; added `recharts` and `tsx`.
+- **Economy (shared file):** removed `INVITE_REWARD`. Added `lib/economy/rules.ts` (`Rules`, `DEFAULT_RULES`, `withRules`). Every economy function now takes an optional `rules` argument that defaults to `constants.ts`, so existing behavior and tests are unchanged.
+- **Lab:** `lib/sim` (seeded mulberry32 RNG, the 7 strategies, `runSimulation`, metrics) and `scripts/run-prereg.ts` (`npm run prereg`, plus `--smoke`).
+- **Game:** `lib/game` (30-day loop, 25 rivals driven by Lab strategies with invented names, the 7 pressure triggers, debrief).
+- **Guide:** `content/patterns.ts`, `lib/guide` and `app/api/guide` (validation that rejects unknown fields, 30 per 10 min IP limit, cache by pattern + tier bucket, card fallback; the key is read only in the route).
+- **Pages:** `/`, `/game`, `/lab` (Recharts, palettes checked for color-blind safety), `/findings`.
+- **Docs:** `docs/PREREG.md` draft (predictions blank), `docs/CATALOG.md` draft (14 sourced examples), new README and `.env.example`.
+
+**Decided:**
+- Every simulated player checks in daily.
+- `forgetful` decides whether to miss on the first day of each window.
+- `quitter` is `forgetful(0.1)` until its first reset (a minimum payer never resets, so it needs some chance to miss).
+- `unlockHunter` keeps enough credits for the next minimum payment.
+- The equal mix splits forgetful's share between p = 0.1 and 0.25 for Q2.
+- Guide responses are cached by (pattern, tier bucket), so only those two things go to the model; streak and day are validated but not sent.
+- Game ties on the leaderboard list rivals above the player.
+
+**Checked:**
+- `npm run lint` clean, `npm test` 97 passing, `npm run build` passes.
+- Played a full 30-day game and the Lab in headless Edge against `next start`.
+- Every page loads with no console errors.
+- The guide falls back to card text with no API key.
+- Turning the multiplier off in the Lab drops Gini from 0.44 to 0.39 (1,000 players, 90 days, seed 1).
+
+**Next:**
+- Builders A + B: confirm the PREREG settings above and write predictions, then `npm run prereg`.
+- Research lead: re-check every CATALOG example (the two Duolingo leaderboard examples come from an industry analysis, not Duolingo), and review the guide's output for each pattern once a key is set.
+- Deploy to Vercel.
+
+**Open questions:**
+- Should an idle player see rank drops? Right now a player who never pays starts last and stays last, so `rank_drop` and `rival_overtake` only fire after you've climbed.
+- With the 0.25 multiplier, a minimum payer reaches Sovereign by day 31. Is that what we want the Game to show?
+
+---
+
 ## 2026-11-29 — Tifanie Ngo
 **Did:** Received professors' feedback asking us not to launch Echelon to real users, not to run a study, and not to use a condescending concierge. Chose to combine two of their suggested directions: a simulation of the economy (the Lab) and a fully transparent inoculation game (the Game) with an AI Pattern Guide. Rewrote CLAUDE.md and PLAN.md for v2.
 **Decided:** Remove Supabase, accounts, consent, event logging, invite reward, and the v1 concierge. Keep `lib/economy` unchanged as the rules for both parts. Simulated players are rule-based only; no language model plays a member. Pre-register Lab questions before running them. Commit in small steps from now on.
