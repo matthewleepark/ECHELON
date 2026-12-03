@@ -1,0 +1,460 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { DEFAULT_RULES, withRules, type Rules } from "@/lib/economy/rules";
+import { TIERS } from "@/lib/economy/tiers";
+import { summarize, type SimSummary } from "@/lib/sim/metrics";
+import { DEFAULT_MIX, equalMix, runSimulation } from "@/lib/sim/runner";
+import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
+
+// Palettes validated with the dataviz validator against the panel surface #1d1714 (dark):
+// strategies use the 8-hue categorical order; tiers use a 5-step ordinal blue ramp.
+const SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
+const TIER_RAMP = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"];
+const STRATEGIES = DEFAULT_MIX.map(strategyLabel);
+const strategyColor = (name: string) => SERIES[STRATEGIES.indexOf(name) % SERIES.length];
+
+const AXIS = { stroke: "#3a2f27", tick: { fill: "#a89a87", fontSize: 12 } };
+const GRID = <CartesianGrid stroke="#3a2f27" strokeDasharray="2 4" vertical={false} />;
+const TOOLTIP = {
+  contentStyle: { background: "#16110f", border: "1px solid #3a2f27", borderRadius: 12, color: "#f3ead9" },
+  labelStyle: { color: "#a89a87" },
+  cursor: { stroke: "#a89a87", strokeWidth: 1 },
+};
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+type Params = {
+  multiplier: number;
+  cycleDays: number;
+  minDues: number;
+  players: number;
+  days: number;
+  seed: number;
+};
+
+const DEFAULTS: Params = {
+  multiplier: DEFAULT_RULES.streakMultiplier,
+  cycleDays: DEFAULT_RULES.duesCycleDays,
+  minDues: DEFAULT_RULES.minDues,
+  players: 1000,
+  days: 90,
+  seed: 1,
+};
+
+function rulesFor(p: Params): Rules {
+  return withRules({ streakMultiplier: p.multiplier, duesCycleDays: p.cycleDays, minDues: p.minDues });
+}
+
+function NumberField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  hint,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  min: number;
+  max: number;
+  step: number;
+  hint?: string;
+}) {
+  const id = label.replace(/\W+/g, "-").toLowerCase();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs text-mute">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        className="field tabular-nums"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(e) => {
+          const v = e.target.valueAsNumber;
+          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+        }}
+      />
+      {hint && <p className="mt-1 text-[0.7rem] text-mute">{hint}</p>}
+    </div>
+  );
+}
+
+function ChartCard({
+  title,
+  subtitle,
+  table,
+  legend,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  table: React.ReactNode;
+  legend?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="panel">
+      <h2 className="font-display text-2xl font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-mute">{subtitle}</p>
+      <div className="mt-4 h-72">{children}</div>
+      {legend}
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer text-xs text-gold">Show as a table</summary>
+        <div className="mt-2 max-h-64 overflow-auto">{table}</div>
+      </details>
+    </section>
+  );
+}
+
+function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+  return (
+    <table className="w-full text-xs tabular-nums">
+      <thead className="text-left text-mute">
+        <tr>
+          {head.map((h) => (
+            <th key={h} className="py-1 pr-3 font-normal">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i} className="border-t border-line/50">
+            {r.map((c, j) => (
+              <td key={j} className="py-1 pr-3">
+                {c}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Every 5th day (plus the last) keeps tables short.
+function sampleDays<T>(rows: T[]): T[] {
+  return rows.filter((_, i) => i % 5 === 4 || i === rows.length - 1 || i === 0);
+}
+
+export function LabClient() {
+  const [params, setParams] = useState<Params>(DEFAULTS);
+  const [ran, setRan] = useState<{ params: Params; summary: SimSummary; ms: number } | null>(null);
+  const [running, setRunning] = useState(false);
+
+  function run(p: Params = params) {
+    setRunning(true);
+    // Let the button repaint before the (synchronous) simulation runs.
+    setTimeout(() => {
+      const t0 = performance.now();
+      const result = runSimulation({ rules: rulesFor(p), population: equalMix(p.players), days: p.days, seed: p.seed });
+      const summary = summarize(result);
+      setRan({ params: p, summary, ms: Math.round(performance.now() - t0) });
+      setRunning(false);
+    }, 20);
+  }
+
+  useEffect(() => {
+    run(DEFAULTS);
+  }, []);
+
+  const set = (k: keyof Params) => (v: number) => setParams((p) => ({ ...p, [k]: v }));
+
+  const data = useMemo(() => {
+    if (!ran) return null;
+    const s = ran.summary;
+    const inequality = s.gini.map((g, i) => ({ day: i + 1, gini: g, top10: s.top10[i] }));
+    const tiers = s.tiers.map((counts, i) => ({
+      day: i + 1,
+      ...Object.fromEntries(TIERS.map((t, j) => [t, counts[j]])),
+    }));
+    const survival = s.gini.map((_, i) => ({
+      day: i + 1,
+      ...Object.fromEntries(STRATEGIES.map((name) => [name, s.survival[name]?.[i] ?? 0])),
+    }));
+    const sovereign = STRATEGIES.map((name) => ({
+      strategy: name,
+      median: s.sovereign[name]?.median ?? null,
+      reached: s.sovereign[name] ? s.sovereign[name].reached / s.sovereign[name].total : 0,
+      lost: s.sovereign[name]?.lostSovereign ?? 0,
+    }));
+    const lost = s.lostByTier.map((r) => ({ tier: r.tier, averageLost: Math.round(r.averageLost), resets: r.resets }));
+    return { inequality, tiers, survival, sovereign, lost };
+  }, [ran]);
+
+  const changed = ran && JSON.stringify(ran.params) !== JSON.stringify(params);
+
+  return (
+    <div className="space-y-6">
+      <section className="panel">
+        <h2 className="eyebrow">Rules and settings</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <NumberField
+            label="Streak multiplier"
+            value={params.multiplier}
+            onChange={set("multiplier")}
+            min={0}
+            max={1}
+            step={0.05}
+            hint="Game default 0.25"
+          />
+          <NumberField label="Cycle length (days)" value={params.cycleDays} onChange={set("cycleDays")} min={1} max={14} step={1} />
+          <NumberField label="Minimum dues" value={params.minDues} onChange={set("minDues")} min={1} max={100} step={1} />
+          <NumberField label="Players" value={params.players} onChange={set("players")} min={70} max={3000} step={10} />
+          <NumberField label="Days" value={params.days} onChange={set("days")} min={10} max={365} step={10} />
+          <NumberField label="Seed" value={params.seed} onChange={set("seed")} min={0} max={4294967295} step={1} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button className="btn-gold" onClick={() => run()} disabled={running}>
+            {running ? "Running…" : "Run simulation"}
+          </button>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              const p = { ...params, multiplier: params.multiplier === 0 ? 0.25 : 0 };
+              setParams(p);
+              run(p);
+            }}
+            disabled={running}
+          >
+            {params.multiplier === 0 ? "Restore multiplier to 0.25" : "Try with no multiplier"}
+          </button>
+          <button className="text-xs text-mute underline hover:text-cream" onClick={() => setParams(DEFAULTS)}>
+            Reset to defaults
+          </button>
+          {changed && <span className="text-xs text-gold">Settings changed: press Run to update the charts.</span>}
+        </div>
+        <p className="mt-3 text-xs text-mute">
+          Population: an equal mix of 7 rule-based strategies (forgetful is split between p = 0.1 and p = 0.25). Every
+          simulated player checks in daily. Same seed, same result. Runs entirely in your browser.
+        </p>
+      </section>
+
+      {ran && data && (
+        <>
+          <section className="grid gap-4 sm:grid-cols-4" aria-label="Headline results">
+            {[
+              ["Gini at end", ran.summary.final.gini.toFixed(2), "0 = equal, 1 = one player has all status"],
+              ["Top 10% hold", pct(ran.summary.final.top10), "of all status at the end"],
+              ["Sovereigns at end", String(ran.summary.final.tiers[4]), `of ${ran.params.players} players`],
+              ["Streaks lost", String(ran.summary.final.resets), `over ${ran.params.days} days`],
+            ].map(([label, value, note]) => (
+              <div key={label} className="panel text-center">
+                <p className="text-xs text-mute">{label}</p>
+                <p className="mt-1 font-display text-4xl font-semibold tabular-nums">{value}</p>
+                <p className="mt-1 text-[0.7rem] text-mute">{note}</p>
+              </div>
+            ))}
+          </section>
+          <p className="text-right text-[0.7rem] text-mute">
+            Ran {ran.params.players} players × {ran.params.days} days in {ran.ms} ms (multiplier {ran.params.multiplier},
+            seed {ran.params.seed}).
+          </p>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <ChartCard
+              title="Does status concentrate?"
+              subtitle="Gini coefficient of status score, and the share held by the top 10%, each day."
+              table={
+                <Table
+                  head={["Day", "Gini", "Top 10% share"]}
+                  rows={sampleDays(data.inequality).map((r) => [r.day, r.gini.toFixed(3), pct(r.top10)])}
+                />
+              }
+            >
+              <ResponsiveContainer>
+                <LineChart data={data.inequality} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                  {GRID}
+                  <XAxis dataKey="day" {...AXIS} />
+                  <YAxis domain={[0, 1]} tickFormatter={pct} {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => pct(Number(v))} labelFormatter={(d) => `Day ${d}`} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Line name="Gini" dataKey="gini" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line name="Top 10% share" dataKey="top10" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard
+              title="Tier distribution over time"
+              subtitle="How many players are in each tier each day."
+              legend={
+                <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-mute">
+                  {TIERS.map((t, i) => (
+                    <li key={t} className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-sm" style={{ background: TIER_RAMP[i] }} aria-hidden="true" />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              }
+              table={
+                <Table
+                  head={["Day", ...TIERS]}
+                  rows={sampleDays(data.tiers).map((r) => [
+                    r.day,
+                    ...TIERS.map((t) => (r as unknown as Record<string, number>)[t]),
+                  ])}
+                />
+              }
+            >
+              <ResponsiveContainer>
+                <AreaChart data={data.tiers} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                  {GRID}
+                  <XAxis dataKey="day" {...AXIS} />
+                  <YAxis {...AXIS} />
+                  <Tooltip {...TOOLTIP} labelFormatter={(d) => `Day ${d}`} />
+                  {TIERS.map((t, i) => (
+                    <Area
+                      key={t}
+                      dataKey={t}
+                      stackId="tiers"
+                      stroke="#1d1714"
+                      strokeWidth={2}
+                      fill={TIER_RAMP[i]}
+                      fillOpacity={1}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </AreaChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard
+              title="How fast do streaks die?"
+              subtitle="Share of each strategy's players who have never lost a streak, by day. Strategies that never miss sit together on the 100% line."
+              table={
+                <Table
+                  head={["Day", ...STRATEGIES]}
+                  rows={sampleDays(data.survival).map((r) => [
+                    r.day,
+                    ...STRATEGIES.map((s) => pct((r as unknown as Record<string, number>)[s])),
+                  ])}
+                />
+              }
+            >
+              <ResponsiveContainer>
+                <LineChart data={data.survival} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                  {GRID}
+                  <XAxis dataKey="day" {...AXIS} />
+                  <YAxis domain={[0, 1]} tickFormatter={pct} {...AXIS} />
+                  <Tooltip {...TOOLTIP} formatter={(v) => pct(Number(v))} labelFormatter={(d) => `Day ${d}`} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  {STRATEGIES.map((s) => (
+                    <Line
+                      key={s}
+                      dataKey={s}
+                      stroke={strategyColor(s)}
+                      strokeWidth={2}
+                      dot={false}
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard
+              title="Paying more vs. paying reliably"
+              subtitle="Median day each strategy first reaches Sovereign. Missing bars never got there."
+              table={
+                <Table
+                  head={["Strategy", "Median day", "Reached", "Times lost Sovereign"]}
+                  rows={data.sovereign.map((r) => [r.strategy, r.median ?? "never", pct(r.reached), r.lost])}
+                />
+              }
+            >
+              <ResponsiveContainer>
+                <BarChart data={data.sovereign} margin={{ top: 8, right: 16, bottom: 24, left: -8 }}>
+                  {GRID}
+                  <XAxis dataKey="strategy" {...AXIS} interval={0} angle={-25} textAnchor="end" height={50} />
+                  <YAxis {...AXIS} />
+                  <Tooltip
+                    {...TOOLTIP}
+                    cursor={{ fill: "#3a2f27", fillOpacity: 0.4 }}
+                    formatter={(v) => [`day ${v}`, "Median"]}
+                  />
+                  <Bar dataKey="median" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard
+              title="What does one reset cost?"
+              subtitle="Average status score lost per reset, by the tier the player was in when it happened."
+              table={
+                <Table
+                  head={["Tier at reset", "Resets", "Average score lost"]}
+                  rows={data.lost.map((r) => [r.tier, r.resets, r.averageLost])}
+                />
+              }
+            >
+              <ResponsiveContainer>
+                <BarChart data={data.lost} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                  {GRID}
+                  <XAxis dataKey="tier" {...AXIS} />
+                  <YAxis {...AXIS} />
+                  <Tooltip
+                    {...TOOLTIP}
+                    cursor={{ fill: "#3a2f27", fillOpacity: 0.4 }}
+                    formatter={(v) => [Math.round(Number(v)), "Avg. score lost"]}
+                  />
+                  <Bar dataKey="averageLost" fill={SERIES[0]} radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <section className="panel">
+              <h2 className="font-display text-2xl font-semibold">The strategies</h2>
+              <p className="mt-1 text-sm text-mute">
+                Every simulated player follows one fixed rule. No language model plays.
+              </p>
+              <ul className="mt-4 space-y-2 text-sm">
+                {DEFAULT_MIX.map((spec) => {
+                  const name = strategyLabel(spec);
+                  return (
+                    <li key={name} className="flex gap-3">
+                      <span
+                        className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ background: strategyColor(name) }}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <span className="font-semibold">{name}</span>{" "}
+                        <span className="text-mute">
+                          {STRATEGY_INFO[spec.kind].replace("probability p", `probability ${spec.p}`)}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

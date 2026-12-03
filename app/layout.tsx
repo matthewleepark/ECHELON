@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "Echelon",
-  description: "A members' club where status is earned, kept, and flaunted. A TCSS 490 research study.",
+  description: "A status club, taken apart: a game that labels every pressure tactic, and a lab that simulates the rules.",
 };
 
 export const viewport: Viewport = { themeColor: "#0c0a09" };
