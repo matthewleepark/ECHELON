@@ -1,3 +1,0 @@
-{
-  "crons": [{ "path": "/api/cron/resolve-streaks", "schedule": "10 8 * * *" }]
-}
