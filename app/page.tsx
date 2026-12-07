@@ -75,6 +75,11 @@ export default function Landing() {
               </li>
             ))}
           </ul>
+          <p className="mt-6 text-center">
+            <Link href="/quiz" className="btn-ghost">
+              Test yourself on real apps
+            </Link>
+          </p>
         </section>
 
         <section className="mx-auto mt-16 max-w-2xl text-center text-sm text-mute">

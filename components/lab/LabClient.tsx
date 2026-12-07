@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -17,8 +18,10 @@ import {
 } from "recharts";
 import { DEFAULT_RULES, withRules, type Rules } from "@/lib/economy/rules";
 import { TIERS } from "@/lib/economy/tiers";
-import { summarize, type SimSummary } from "@/lib/sim/metrics";
-import { DEFAULT_MIX, equalMix, runSimulation } from "@/lib/sim/runner";
+import type { SimSummary } from "@/lib/sim/metrics";
+import type { Band } from "@/lib/sim/many";
+import { DEFAULT_MIX } from "@/lib/sim/runner";
+import { useSimWorker } from "./useSimWorker";
 import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
 
 // Palettes validated with the dataviz validator against the panel surface #1d1714 (dark):
@@ -44,7 +47,66 @@ type Params = {
   players: number;
   days: number;
   seed: number;
+  seeds: number; // how many seeds to run (seed, seed+1, ...); bands show the spread
+  // "Fairer club" switches (numbers so they fit in the URL): halve 1 = halve instead of wipe,
+  // freezes = streak freezes per player, cap 0 = no dues cap.
+  halve: number;
+  freezes: number;
+  cap: number;
 };
+
+// Short URL keys, so a run can be shared: /lab?mult=0&seed=3
+const URL_KEYS: Record<keyof Params, string> = {
+  multiplier: "mult",
+  cycleDays: "cycle",
+  minDues: "min",
+  players: "players",
+  days: "days",
+  seed: "seed",
+  seeds: "seeds",
+  halve: "halve",
+  freezes: "freezes",
+  cap: "cap",
+};
+
+const LIMITS: Record<keyof Params, [number, number]> = {
+  multiplier: [0, 1],
+  cycleDays: [1, 14],
+  minDues: [1, 100],
+  players: [70, 3000],
+  days: [10, 365],
+  seed: [0, 4294967295],
+  seeds: [1, 10],
+  halve: [0, 1],
+  freezes: [0, 10],
+  cap: [0, 1000],
+};
+
+function paramsFromUrl(): Params {
+  const q = new URLSearchParams(window.location.search);
+  const p = { ...DEFAULTS };
+  for (const k of Object.keys(URL_KEYS) as (keyof Params)[]) {
+    const raw = q.get(URL_KEYS[k]);
+    if (raw === null || raw.trim() === "") continue;
+    const v = Number(raw);
+    const [min, max] = LIMITS[k];
+    if (Number.isFinite(v)) p[k] = Math.min(max, Math.max(min, v));
+  }
+  return p;
+}
+
+function writeUrl(p: Params) {
+  try {
+    const url = new URL(window.location.href);
+    for (const k of Object.keys(URL_KEYS) as (keyof Params)[]) {
+      if (p[k] === DEFAULTS[k]) url.searchParams.delete(URL_KEYS[k]);
+      else url.searchParams.set(URL_KEYS[k], String(p[k]));
+    }
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Not important if it fails.
+  }
+}
 
 const DEFAULTS: Params = {
   multiplier: DEFAULT_RULES.streakMultiplier,
@@ -53,10 +115,23 @@ const DEFAULTS: Params = {
   players: 1000,
   days: 90,
   seed: 1,
+  seeds: 1,
+  halve: 0,
+  freezes: 0,
+  cap: 0,
 };
 
+const FAIRER: Partial<Params> = { halve: 1, freezes: 1, cap: 60 };
+
 function rulesFor(p: Params): Rules {
-  return withRules({ streakMultiplier: p.multiplier, duesCycleDays: p.cycleDays, minDues: p.minDues });
+  return withRules({
+    streakMultiplier: p.multiplier,
+    duesCycleDays: p.cycleDays,
+    minDues: p.minDues,
+    resetMode: p.halve ? "halve" : "wipe",
+    streakFreezes: Math.floor(p.freezes),
+    maxDues: p.cap > 0 ? Math.max(p.cap, p.minDues) : null,
+  });
 }
 
 function NumberField({
@@ -161,31 +236,98 @@ function sampleDays<T>(rows: T[]): T[] {
 
 export function LabClient() {
   const [params, setParams] = useState<Params>(DEFAULTS);
-  const [ran, setRan] = useState<{ params: Params; summary: SimSummary; ms: number } | null>(null);
+  const [ran, setRan] = useState<{ params: Params; summary: SimSummary; band: Band[]; ms: number } | null>(null);
+  const sim = useSimWorker();
+  const latest = useRef(0);
   const [running, setRunning] = useState(false);
+  const [explanation, setExplanation] = useState<{ text: string; source: "ai" | "fallback" } | "loading" | null>(null);
+  const [copied, setCopied] = useState(false);
 
   function run(p: Params = params) {
     setRunning(true);
-    // Let the button repaint before the (synchronous) simulation runs.
-    setTimeout(() => {
-      const t0 = performance.now();
-      const result = runSimulation({ rules: rulesFor(p), population: equalMix(p.players), days: p.days, seed: p.seed });
-      const summary = summarize(result);
-      setRan({ params: p, summary, ms: Math.round(performance.now() - t0) });
-      setRunning(false);
-    }, 20);
+    setExplanation(null);
+    writeUrl(p);
+    const ticket = ++latest.current;
+    const t0 = performance.now();
+    const seeds = Array.from({ length: Math.round(p.seeds) }, (_, i) => (p.seed + i) >>> 0);
+    sim
+      .many({ rules: rulesFor(p), players: p.players, days: p.days, seeds })
+      .then((r) => {
+        if (ticket !== latest.current) return; // a newer run started
+        setRan({ params: p, summary: r.summary, band: r.band, ms: Math.round(performance.now() - t0) });
+      })
+      .finally(() => {
+        if (ticket === latest.current) setRunning(false);
+      });
   }
 
   useEffect(() => {
-    run(DEFAULTS);
+    const p = paramsFromUrl();
+    setParams(p);
+    run(p);
   }, []);
+
+  async function explain() {
+    if (!ran) return;
+    const s = ran.summary;
+    const r = rulesFor(ran.params);
+    // Only computed numbers and fixed strategy names are sent.
+    const body = {
+      rules: {
+        multiplier: r.streakMultiplier,
+        cycleDays: r.duesCycleDays,
+        minDues: r.minDues,
+        resetMode: r.resetMode,
+        streakFreezes: r.streakFreezes,
+        maxDues: r.maxDues,
+      },
+      players: ran.params.players,
+      days: ran.params.days,
+      gini: Math.min(1, Math.max(0, s.final.gini)),
+      top10: s.final.top10,
+      sovereigns: s.final.tiers[4],
+      resets: s.final.resets,
+      sovereignDay: Object.fromEntries(STRATEGIES.map((name) => [name, s.sovereign[name]?.median ?? null])),
+    };
+    setExplanation("loading");
+    try {
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { text?: string; source?: string };
+      setExplanation(
+        data.text
+          ? { text: data.text, source: data.source === "ai" ? "ai" : "fallback" }
+          : { text: "The summary isn't available right now. The charts below show the same numbers.", source: "fallback" },
+      );
+    } catch {
+      setExplanation({ text: "The summary isn't available right now. The charts below show the same numbers.", source: "fallback" });
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   const set = (k: keyof Params) => (v: number) => setParams((p) => ({ ...p, [k]: v }));
 
   const data = useMemo(() => {
     if (!ran) return null;
     const s = ran.summary;
-    const inequality = s.gini.map((g, i) => ({ day: i + 1, gini: g, top10: s.top10[i] }));
+    // With several seeds, lines are the mean across seeds and the bands are min to max.
+    const inequality = ran.band.map((b) => ({
+      ...b,
+      giniRange: [b.giniMin, b.giniMax] as [number, number],
+      top10Range: [b.top10Min, b.top10Max] as [number, number],
+    }));
     const tiers = s.tiers.map((counts, i) => ({
       day: i + 1,
       ...Object.fromEntries(TIERS.map((t, j) => [t, counts[j]])),
@@ -226,6 +368,52 @@ export function LabClient() {
           <NumberField label="Days" value={params.days} onChange={set("days")} min={10} max={365} step={10} />
           <NumberField label="Seed" value={params.seed} onChange={set("seed")} min={0} max={4294967295} step={1} />
         </div>
+        <div className="mt-4 max-w-xs">
+          <NumberField
+            label="Seeds to average"
+            value={params.seeds}
+            onChange={set("seeds")}
+            min={1}
+            max={10}
+            step={1}
+            hint="More than 1 shows how much results vary by luck"
+          />
+        </div>
+        <h3 className="eyebrow mt-6">Fairer club (try a less punishing design)</h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label htmlFor="reset-mode" className="mb-1 block text-xs text-mute">
+              A missed cycle…
+            </label>
+            <select
+              id="reset-mode"
+              className="field"
+              value={params.halve}
+              onChange={(e) => set("halve")(Number(e.target.value))}
+            >
+              <option value={0}>wipes the streak (game default)</option>
+              <option value={1}>halves the streak</option>
+            </select>
+          </div>
+          <NumberField
+            label="Streak freezes per player"
+            value={params.freezes}
+            onChange={set("freezes")}
+            min={0}
+            max={10}
+            step={1}
+            hint="Missed cycles forgiven, like a streak freeze"
+          />
+          <NumberField
+            label="Dues cap (0 = none)"
+            value={params.cap}
+            onChange={set("cap")}
+            min={0}
+            max={1000}
+            step={10}
+            hint="Largest payment allowed per cycle"
+          />
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button className="btn-gold" onClick={() => run()} disabled={running}>
             {running ? "Running…" : "Run simulation"}
@@ -241,8 +429,22 @@ export function LabClient() {
           >
             {params.multiplier === 0 ? "Restore multiplier to 0.25" : "Try with no multiplier"}
           </button>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              const p = { ...params, ...FAIRER };
+              setParams(p);
+              run(p);
+            }}
+            disabled={running}
+          >
+            Try a fairer club
+          </button>
           <button className="text-xs text-mute underline hover:text-cream" onClick={() => setParams(DEFAULTS)}>
             Reset to defaults
+          </button>
+          <button className="text-xs text-mute underline hover:text-cream" onClick={copyLink}>
+            {copied ? "Link copied" : "Copy link to this run"}
           </button>
           {changed && <span className="text-xs text-gold">Settings changed: press Run to update the charts.</span>}
         </div>
@@ -268,6 +470,27 @@ export function LabClient() {
               </div>
             ))}
           </section>
+          <section className="panel">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="eyebrow">In plain words</h2>
+              {explanation !== "loading" && (
+                <button className="btn-ghost" onClick={explain}>
+                  {explanation ? "Explain again" : "Explain this run"}
+                </button>
+              )}
+            </div>
+            {explanation === "loading" && <p className="mt-3 text-sm text-mute">Writing a summary…</p>}
+            {explanation && explanation !== "loading" && (
+              <>
+                <p className="mt-3">{explanation.text}</p>
+                <p className="mt-2 text-[0.7rem] text-mute">
+                  {explanation.source === "ai"
+                    ? "Written by Claude Haiku from the numbers on this page only."
+                    : "Written from the numbers on this page (the AI summary is unavailable right now)."}
+                </p>
+              </>
+            )}
+          </section>
           <p className="text-right text-[0.7rem] text-mute">
             Ran {ran.params.players} players × {ran.params.days} days in {ran.ms} ms (multiplier {ran.params.multiplier},
             seed {ran.params.seed}).
@@ -276,24 +499,46 @@ export function LabClient() {
           <div className="grid gap-6 xl:grid-cols-2">
             <ChartCard
               title="Does status concentrate?"
-              subtitle="Gini coefficient of status score, and the share held by the top 10%, each day."
+              subtitle={
+                ran.params.seeds > 1
+                  ? `Mean over ${ran.params.seeds} seeds; the shaded band is the lowest to highest seed. On the last day, Gini ranges ${ran.band.at(-1)!.giniMin.toFixed(3)}–${ran.band.at(-1)!.giniMax.toFixed(3)} across seeds${
+                      ran.band.at(-1)!.giniMax - ran.band.at(-1)!.giniMin < 0.01 ? ", so narrow the band is hard to see: luck barely matters at this size" : ""
+                    }.`
+                  : "Gini coefficient of status score, and the share held by the top 10%, each day. Set seeds above 1 to see how much luck matters."
+              }
               table={
                 <Table
-                  head={["Day", "Gini", "Top 10% share"]}
-                  rows={sampleDays(data.inequality).map((r) => [r.day, r.gini.toFixed(3), pct(r.top10)])}
+                  head={["Day", "Gini (mean)", "Gini range", "Top 10% (mean)", "Top 10% range"]}
+                  rows={sampleDays(data.inequality).map((r) => [
+                    r.day,
+                    r.gini.toFixed(3),
+                    `${r.giniMin.toFixed(3)}–${r.giniMax.toFixed(3)}`,
+                    pct(r.top10),
+                    `${pct(r.top10Min)}–${pct(r.top10Max)}`,
+                  ])}
                 />
               }
             >
               <ResponsiveContainer>
-                <LineChart data={data.inequality} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                <ComposedChart data={data.inequality} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
                   {GRID}
                   <XAxis dataKey="day" {...AXIS} />
                   <YAxis domain={[0, 1]} tickFormatter={pct} {...AXIS} />
-                  <Tooltip {...TOOLTIP} formatter={(v) => pct(Number(v))} labelFormatter={(d) => `Day ${d}`} />
+                  <Tooltip
+                    {...TOOLTIP}
+                    formatter={(v) => (Array.isArray(v) ? `${pct(Number(v[0]))}–${pct(Number(v[1]))}` : pct(Number(v)))}
+                    labelFormatter={(d) => `Day ${d}`}
+                  />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
+                  {ran.params.seeds > 1 && (
+                    <Area name="Gini range" dataKey="giniRange" stroke="none" fill={SERIES[0]} fillOpacity={0.2} legendType="none" isAnimationActive={false} />
+                  )}
+                  {ran.params.seeds > 1 && (
+                    <Area name="Top 10% range" dataKey="top10Range" stroke="none" fill={SERIES[1]} fillOpacity={0.2} legendType="none" isAnimationActive={false} />
+                  )}
                   <Line name="Gini" dataKey="gini" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
                   <Line name="Top 10% share" dataKey="top10" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
-                </LineChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </ChartCard>
 

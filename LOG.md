@@ -12,6 +12,61 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-06 (later) — Claude Code session (for Matthew Park)
+**Did:**
+- **Design explorer (`/explore`):** `lib/sim/sweep.ts` defines 24 designs (multiplier 0/0.1/0.25/0.5/0.75/1 × wipe, halve, freeze, or halve+freeze+cap 60). It scores each by mean Gini (with the seed range), top-10% share, dues per player per day, and share of live streaks at the end, then finds the Pareto front. A scatter plot with a table links each design into the Lab.
+- **Web Worker** (`lib/sim/worker.ts`, `components/lab/useSimWorker.ts`): the Lab and the explorer simulate off the main thread, falling back to the page if workers aren't available. A full sweep (72 simulations) takes about 1.5 s.
+- **Multi-seed bands** (`lib/sim/many.ts`): the Lab's new "Seeds to average" setting shows mean lines with min–max bands. The subtitle states the day-90 range, because at 1,000 players it's only about ±0.001.
+- **Game rule variants:** `GAME_VARIANTS` (standard, no-multiplier, fairer) via `newGame(seed, variant)`, `/game?rules=…`, a picker in the sidebar, and "Replay these rivals in a fairer club" in the debrief. The dues form and score formula follow the variant. Standard stays the default.
+
+**Checked:**
+- `npm run lint` clean, `npm test` 134 passing, `npm run build` passes.
+- Headless Edge: the explorer sweep completed with a finding, Lab bands rendered, and `/game?seed=7&rules=fairer` showed the 60 cap and switched variants.
+- Earlier checks (seed replay, quiz, Lab URL) still pass, with no console errors.
+
+**Finding (simulation only):** the Game's rules end at Gini 0.44 and 7.03 dues per player per day. "Multiplier 0, halve + 1 freeze + cap 60" ends at Gini 0.30 and 7.25.
+
+**Caveat:** simulated players don't respond to incentives, so dues only change through quitters (a freeze prevents some resets) and the cap. The explorer page says this.
+
+**Next:** Decide whether the explorer finding goes in the demo or Findings. It isn't pre-registered, so label it exploratory.
+
+**Open questions:** Should strategies respond to the rules (for example, pay more when the multiplier is higher) in a future version? That would make the revenue axis meaningful.
+
+---
+
+## 2026-12-06 — Claude Code session (for Matthew Park)
+**Did:**
+- **Fairer club rules (shared economy file):** added `resetMode` ("wipe" or "halve"), `streakFreezes`, and `maxDues` to `Rules`. The defaults keep the Game's rules exactly as before.
+  - The sim now counts any streak loss as a reset, and `scoreLost` is the score before minus the score after.
+  - `maxPayer` and `random` stay under the dues cap.
+- **Game:**
+  - `/game?seed=N` replays the same game, and the seed stays in the URL.
+  - Added a player action log (the save format is now v3).
+  - The debrief gained "What you did when it happened" (same-day reactions to each tactic) and "What if you had followed a rule?" (the same 30 days replayed as minimumPayer, lateRiser and maxPayer).
+- **Quiz:** `/quiz` asks about the 13 sourced examples with 4 options each, shuffled with a seed.
+- **Lab:** fairer-club controls with a "Try a fairer club" preset (halve, 1 freeze, cap 60); settings in the URL plus "Copy link"; and "Explain this run" via the new `/api/explain`.
+- **`/api/explain`:** numbers-only allowlist validation, 20 calls per 10 min per IP, a cache, and a template fallback. The key is read only in the route.
+
+**Decided:**
+- Chose a streak freeze over a grace day, because grace days make dues windows overlap so a player could pay twice in one day.
+- Halving only applies when exactly one cycle was missed; missing several at once still wipes.
+- A freeze is used only if enough are left to cover every missed cycle.
+- Same-day reactions are labeled in the UI as correlation, not proof.
+
+**Checked:**
+- `npm run lint` clean, `npm test` 122 passing, `npm run build` passes.
+- In headless Edge: `/game?seed=7` gave identical leaderboards in two fresh browsers, and a full game showed both new debrief sections.
+- Answered all 13 quiz questions.
+- `/lab?mult=0&seed=3` loaded those settings.
+- The fairer-club preset dropped Gini from 0.44 to 0.35 (1,000 players, 90 days, seed 1). "Explain this run" showed the fallback with no key.
+- No console errors anywhere.
+
+**Next:** Same as 2026-12-02 (predictions, CATALOG check, deploy, try the guide and explain with a real key).
+
+**Open questions:** Under "halve", streaks lost goes up (1,276 vs 1,142) because a halving counts as a reset. Should the Findings or Lab explain that, or count halvings separately?
+
+---
+
 ## 2026-12-02 — Claude Code session (for Matthew Park)
 **Did:** Built v2 end to end from CLAUDE.md and PLAN.md.
 - **Teardown:** removed Supabase, auth pages, middleware, server actions, member pages, event logging, consent, cron + `vercel.json`, the v1 concierge, `lib/social`, and their tests. Removed `@supabase/*` and the `test:db` script; added `recharts` and `tsx`.

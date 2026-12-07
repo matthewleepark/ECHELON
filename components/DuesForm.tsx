@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MIN_DUES } from "@/lib/economy/constants";
+import { DEFAULT_RULES, type Rules } from "@/lib/economy/rules";
 import { statusScore, tierForScore, type Tier } from "@/lib/economy/tiers";
 import { TierBadge } from "./TierBadge";
 
@@ -13,6 +13,7 @@ export function DuesForm({
   tier,
   open,
   onPay,
+  rules = DEFAULT_RULES,
 }: {
   credits: number;
   streak: number;
@@ -20,11 +21,14 @@ export function DuesForm({
   tier: Tier;
   open: boolean;
   onPay: (amount: number) => void;
+  rules?: Rules;
 }) {
+  const MIN_DUES = rules.minDues;
+  const max = Math.min(credits, rules.maxDues ?? Infinity);
   const [amount, setAmount] = useState(MIN_DUES);
-  const valid = Number.isFinite(amount) && amount >= MIN_DUES && amount <= credits;
-  const score = statusScore(totalDues + (valid ? amount : 0), streak + (valid ? 1 : 0));
-  const newTier = tierForScore(score);
+  const valid = Number.isFinite(amount) && amount >= MIN_DUES && amount <= max;
+  const score = statusScore(totalDues + (valid ? amount : 0), streak + (valid ? 1 : 0), rules);
+  const newTier = tierForScore(score, rules);
 
   return (
     <form
@@ -37,14 +41,15 @@ export function DuesForm({
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor="amount" className="mb-1 block text-xs text-mute">
-            Amount (minimum {MIN_DUES})
+            Amount (minimum {MIN_DUES}
+            {rules.maxDues !== null ? `, maximum ${rules.maxDues}` : ""})
           </label>
           <input
             id="amount"
             name="amount"
             type="number"
             min={MIN_DUES}
-            max={Math.max(MIN_DUES, credits)}
+            max={Math.max(MIN_DUES, max)}
             step={1}
             value={Number.isFinite(amount) ? amount : ""}
             onChange={(e) => setAmount(e.target.valueAsNumber)}
@@ -70,7 +75,7 @@ export function DuesForm({
           )}
         </p>
       ) : (
-        <p className="text-sm text-mute">Enter between {MIN_DUES} and {credits} credits.</p>
+        <p className="text-sm text-mute">Enter between {MIN_DUES} and {max} credits.</p>
       )}
     </form>
   );

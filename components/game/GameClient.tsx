@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { PATTERNS } from "@/content/patterns";
-import { MIN_DUES } from "@/lib/economy/constants";
 import { DEFAULT_RULES } from "@/lib/economy/rules";
 import { nextTier, statusScore, TIERS } from "@/lib/economy/tiers";
 import { unlockCost } from "@/lib/economy/unlocks";
 import {
   checkIn,
   GAME_DAYS,
+  GAME_VARIANTS,
+  isGameVariant,
+  rulesOf,
+  type GameVariant,
   isLocked,
   leaderboard,
   newGame,
@@ -27,7 +30,7 @@ import { TierBadge } from "../TierBadge";
 import { Debrief } from "./Debrief";
 
 // "Resume game" is kept only in this browser's localStorage. Nothing is sent anywhere.
-const SAVE_KEY = "echelon-game-v2";
+const SAVE_KEY = "echelon-game-v3";
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -40,9 +43,36 @@ function loadSaved(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    return typeof s?.day === "number" && Array.isArray(s.rivals) && s.player ? s : null;
+    return typeof s?.day === "number" && Array.isArray(s.rivals) && Array.isArray(s.actions) && s.player ? s : null;
   } catch {
     return null;
+  }
+}
+
+// `/game?seed=7` always plays the same game (rivals and their choices are fixed by the seed),
+// which makes demos repeatable. The current game's seed is kept in the URL.
+function seedFromUrl(): number | null {
+  const raw = new URLSearchParams(window.location.search).get("seed");
+  if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= 4294967295 ? n : null;
+}
+
+// `/game?rules=fairer` (or no-multiplier) plays with a changed rule set.
+function variantFromUrl(): GameVariant | null {
+  const raw = new URLSearchParams(window.location.search).get("rules");
+  return isGameVariant(raw) ? raw : null;
+}
+
+function showSeedInUrl(seed: number, variant: GameVariant = "standard") {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("seed", String(seed));
+    if (variant === "standard") url.searchParams.delete("rules");
+    else url.searchParams.set("rules", variant);
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Not important if it fails.
   }
 }
 
@@ -51,7 +81,14 @@ export function GameClient() {
   const [viewing, setViewing] = useState<string | null>(null);
 
   useEffect(() => {
-    setState(loadSaved() ?? newGame(randomSeed()));
+    const wanted = seedFromUrl();
+    const wantedVariant = variantFromUrl() ?? "standard";
+    const saved = loadSaved();
+    const matches =
+      saved && (wanted === null || saved.seed === wanted) && (saved.variant ?? "standard") === wantedVariant;
+    const game = matches ? saved : newGame(wanted ?? randomSeed(), wantedVariant);
+    showSeedInUrl(game.seed, game.variant ?? "standard");
+    setState(game);
   }, []);
 
   useEffect(() => {
@@ -65,12 +102,23 @@ export function GameClient() {
 
   if (!state) return <p className="py-20 text-center text-mute">Setting the table…</p>;
 
-  const restart = () => {
+  const restart = (seed: number = randomSeed(), variant: GameVariant = state.variant ?? "standard") => {
     setViewing(null);
-    setState(newGame(randomSeed()));
+    showSeedInUrl(seed, variant);
+    setState(newGame(seed, variant));
   };
 
-  if (state.finished) return <Debrief state={state} onRestart={restart} />;
+  if (state.finished)
+    return (
+      <Debrief
+        state={state}
+        onRestart={() => restart()}
+        onReplay={(variant) => restart(state.seed, variant ?? state.variant ?? "standard")}
+      />
+    );
+
+  const rules = rulesOf(state);
+  const variant = state.variant ?? "standard";
 
   const { player, day } = state;
   const ctx: GuideContext = { tier: player.tier, streak: player.streak, day };
@@ -78,8 +126,8 @@ export function GameClient() {
   const today = pressuresToday(state);
   const win = windowInfo(player, day, DEFAULT_RULES);
   const daysLeft = player.cycleEndDay - day + 1;
-  const score = statusScore(player.totalDuesThisStreak, player.streak);
-  const next = nextTier(score);
+  const score = statusScore(player.totalDuesThisStreak, player.streak, rules);
+  const next = nextTier(score, rules);
   const checkedIn = player.checkedInDay === day;
   const viewed = viewing ? state.rivals.find((r) => r.id === viewing) : undefined;
   const anyLocked = state.rivals.some((r) => isLocked(state, r.id));
@@ -111,6 +159,13 @@ export function GameClient() {
           </button>
         </div>
       </section>
+
+      {variant !== "standard" && (
+        <p className="rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm">
+          <span className="font-semibold text-gold">Changed rules: {GAME_VARIANTS[variant].label}.</span>{" "}
+          {GAME_VARIANTS[variant].description} The rivals play by the same rules.
+        </p>
+      )}
 
       {day === 1 && (
         <p className="rounded-xl border border-line p-4 text-sm text-mute">
@@ -156,7 +211,7 @@ export function GameClient() {
             {win.open ? (
               <div className="mt-2">
                 <Countdown daysLeft={daysLeft} />
-                <p className="text-sm text-mute">until this cycle closes (pay at least {MIN_DUES} credits)</p>
+                <p className="text-sm text-mute">until this cycle closes (pay at least {rules.minDues} credits)</p>
                 <PatternTag patternId="countdown" context={ctx} />
               </div>
             ) : (
@@ -166,6 +221,7 @@ export function GameClient() {
             )}
             <div className="mt-4">
               <DuesForm
+                rules={rules}
                 key={day}
                 credits={player.credits}
                 streak={player.streak}
@@ -199,7 +255,12 @@ export function GameClient() {
               </div>
             </dl>
             <p className="mt-3 text-xs text-mute">
-              Score = dues this streak × (1 + 0.25 × streak). Missing a deadline resets both to zero.
+              Score = dues this streak × (1 + {rules.streakMultiplier} × streak).{" "}
+              {rules.resetMode === "halve"
+                ? "Missing a deadline halves both."
+                : "Missing a deadline resets both to zero."}
+              {rules.streakFreezes > 0 &&
+                ` Streak freezes left: ${Math.max(0, rules.streakFreezes - (player.freezesUsed ?? 0))}.`}
             </p>
             {next && (
               <div className="mt-4">
@@ -280,7 +341,7 @@ export function GameClient() {
                 <div className="mt-3 space-y-2 text-sm">
                   <p>
                     Streak {viewed.account.streak} · Score{" "}
-                    {Math.round(statusScore(viewed.account.totalDuesThisStreak, viewed.account.streak))} · Credits{" "}
+                    {Math.round(statusScore(viewed.account.totalDuesThisStreak, viewed.account.streak, rules))} · Credits{" "}
                     {viewed.account.credits}
                   </p>
                   <p className="text-mute">
@@ -298,9 +359,31 @@ export function GameClient() {
               Patterns seen so far: {new Set(state.pressures.map((p) => p.patternId)).size} of{" "}
               {Object.keys(PATTERNS).length}
             </p>
-            <button className="mt-3 underline hover:text-cream" onClick={restart}>
-              Start a new game
-            </button>
+            <p className="mt-3">
+              Game seed {state.seed}. Share <code className="text-cream">/game?seed={state.seed}</code> to replay these
+              exact rivals.
+            </p>
+            <p className="mt-3">Play this seed with different rules:</p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {(Object.keys(GAME_VARIANTS) as GameVariant[]).map((v) => (
+                <button
+                  key={v}
+                  className={`rounded-full border px-3 py-1 ${v === variant ? "border-gold text-gold" : "border-line hover:text-cream"}`}
+                  onClick={() => restart(state.seed, v)}
+                  aria-pressed={v === variant}
+                >
+                  {GAME_VARIANTS[v].label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 flex gap-4">
+              <button className="underline hover:text-cream" onClick={() => restart(state.seed)}>
+                Restart this game
+              </button>
+              <button className="underline hover:text-cream" onClick={() => restart()}>
+                New random game
+              </button>
+            </div>
           </section>
         </aside>
       </div>

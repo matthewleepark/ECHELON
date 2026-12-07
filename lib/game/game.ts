@@ -5,7 +5,7 @@
 import type { PatternId } from "@/content/patterns";
 import { applyCredits, InsufficientCredits } from "../economy/credits";
 import { DuesError, newAccount, payDues, resolveMissedCycle } from "../economy/dues";
-import { DEFAULT_RULES } from "../economy/rules";
+import { DEFAULT_RULES, withRules, type Rules } from "../economy/rules";
 import { statusScore, type Tier } from "../economy/tiers";
 import { unlockCost } from "../economy/unlocks";
 import { createRng, deriveSeed } from "../sim/rng";
@@ -27,7 +27,32 @@ import { RIVAL_NAMES } from "./names";
 export const GAME_DAYS = 30;
 export const RIVAL_COUNT = 25;
 export const PLAYER_ID = "you";
-const rules = DEFAULT_RULES; // The Game always uses the default rules in constants.ts.
+// Rule variants. "standard" is the default rule set in constants.ts (what CLAUDE.md calls the
+// Game's rules). The others are the PLAN.md stretch idea: replay with a changed rule and feel
+// the difference. Rivals play by the same rules as the player.
+export const GAME_VARIANTS = {
+  standard: { label: "Standard", description: "The club's real rules.", rules: DEFAULT_RULES },
+  "no-multiplier": {
+    label: "No multiplier",
+    description: "Streaks no longer multiply status: score is just dues paid.",
+    rules: withRules({ streakMultiplier: 0 }),
+  },
+  fairer: {
+    label: "Fairer club",
+    description: "A miss halves your streak instead of wiping it, you get one streak freeze, and dues are capped at 60.",
+    rules: withRules({ resetMode: "halve", streakFreezes: 1, maxDues: 60 }),
+  },
+} as const satisfies Record<string, { label: string; description: string; rules: Rules }>;
+
+export type GameVariant = keyof typeof GAME_VARIANTS;
+
+export function isGameVariant(v: unknown): v is GameVariant {
+  return typeof v === "string" && v in GAME_VARIANTS;
+}
+
+export function rulesOf(state: { variant?: GameVariant }): Rules {
+  return GAME_VARIANTS[state.variant ?? "standard"].rules;
+}
 
 export type Player = SimAccount & {
   checkedInDay: number | null;
@@ -40,8 +65,12 @@ export type Rival = { id: string; name: string; spec: StrategySpec; strategy: st
 
 export type PressureEvent = Pressure & { id: number; day: number; rivalId?: string };
 
+// What the player did, by day. Kept in the browser only; used by the debrief.
+export type PlayerAction = { day: number; kind: "checkin" | "pay" | "unlock"; amount: number };
+
 export type GameState = {
   seed: number;
+  variant: GameVariant;
   day: number;
   finished: boolean;
   player: Player;
@@ -49,6 +78,7 @@ export type GameState = {
   rank: number;
   pressures: PressureEvent[];
   history: { day: number; rank: number; score: number }[];
+  actions: PlayerAction[];
   error: string | null;
 };
 
@@ -61,16 +91,17 @@ export type LeaderboardEntry = {
   isPlayer: boolean;
 };
 
-export function scoreOf(a: SimAccount): number {
+export function scoreOf(a: SimAccount, rules: Rules = DEFAULT_RULES): number {
   return statusScore(a.totalDuesThisStreak, a.streak, rules);
 }
 
 // Highest score first. On a tie, rivals are listed above the player (as many apps do).
 export function leaderboard(state: GameState): LeaderboardEntry[] {
+  const rules = rulesOf(state);
   const entries: LeaderboardEntry[] = state.rivals.map((r) => ({
     id: r.id,
     name: r.name,
-    score: scoreOf(r.account),
+    score: scoreOf(r.account, rules),
     tier: r.account.tier,
     streak: r.account.streak,
     isPlayer: false,
@@ -78,7 +109,7 @@ export function leaderboard(state: GameState): LeaderboardEntry[] {
   entries.push({
     id: PLAYER_ID,
     name: "You",
-    score: scoreOf(state.player),
+    score: scoreOf(state.player, rules),
     tier: state.player.tier,
     streak: state.player.streak,
     isPlayer: true,
@@ -111,7 +142,7 @@ function addPressures(state: GameState, list: (Pressure | null)[], rivalId?: str
 }
 
 // One rival's day: missed deadline, check-in, then its strategy's action.
-function rivalDay(rival: Rival, index: number, day: number, seed: number): Rival {
+function rivalDay(rival: Rival, index: number, day: number, seed: number, rules: Rules): Rival {
   const before = rival.account;
   let a: SimAccount = { ...resolveMissedCycle(before, day, rules), resets: before.resets };
   if (a.streak === 0 && before.streak > 0) a.resets += 1;
@@ -129,6 +160,7 @@ function rivalDay(rival: Rival, index: number, day: number, seed: number): Rival
 // Moves the game into `day`: the player's missed deadline (if any), the rivals' turns,
 // then every pressure that day's changes trigger.
 function startDay(state: GameState, day: number): GameState {
+  const rules = rulesOf(state);
   const boardBefore = leaderboard(state);
   const aboveBefore = new Set(above(boardBefore).map((e) => e.id));
 
@@ -137,7 +169,7 @@ function startDay(state: GameState, day: number): GameState {
   const reset = resetShamePressure(before, player);
   if (reset) player = { ...player, resets: player.resets + 1 };
 
-  const rivals = state.rivals.map((r, i) => rivalDay(r, i, day, state.seed));
+  const rivals = state.rivals.map((r, i) => rivalDay(r, i, day, state.seed, rules));
   let next: GameState = { ...state, day, player, rivals, error: null };
 
   const board = leaderboard(next);
@@ -150,10 +182,11 @@ function startDay(state: GameState, day: number): GameState {
     day > 1 ? rankDropPressure(state.rank, rank, board.length) : null,
     day > 1 ? rivalOvertakePressure(aboveBefore, above(board)) : null,
   ]);
-  return { ...next, rank, history: [...next.history, { day, rank, score: scoreOf(player) }] };
+  return { ...next, rank, history: [...next.history, { day, rank, score: scoreOf(player, rules) }] };
 }
 
-export function newGame(seed: number): GameState {
+export function newGame(seed: number, variant: GameVariant = "standard"): GameState {
+  const rules = GAME_VARIANTS[variant].rules;
   const rivals: Rival[] = Array.from({ length: RIVAL_COUNT }, (_, i) => {
     const spec = DEFAULT_MIX[i % DEFAULT_MIX.length];
     return {
@@ -166,6 +199,7 @@ export function newGame(seed: number): GameState {
   });
   const start: GameState = {
     seed,
+    variant,
     day: 0,
     finished: false,
     player: { ...newAccount(0, rules), resets: 0, checkedInDay: null, spentOnDues: 0, spentOnUnlocks: 0, unlocked: [] },
@@ -173,12 +207,14 @@ export function newGame(seed: number): GameState {
     rank: RIVAL_COUNT + 1,
     pressures: [],
     history: [],
+    actions: [],
     error: null,
   };
   return startDay(start, 1);
 }
 
 export function checkIn(state: GameState): GameState {
+  const rules = rulesOf(state);
   if (state.finished || state.player.checkedInDay === state.day) return state;
   return {
     ...state,
@@ -188,10 +224,12 @@ export function checkIn(state: GameState): GameState {
       credits: applyCredits(state.player.credits, rules.checkinReward),
       checkedInDay: state.day,
     },
+    actions: [...state.actions, { day: state.day, kind: "checkin", amount: rules.checkinReward }],
   };
 }
 
 export function pay(state: GameState, amount: number): GameState {
+  const rules = rulesOf(state);
   if (state.finished) return state;
   try {
     const paid = payDues(state.player, Math.floor(amount), state.day, rules);
@@ -199,6 +237,7 @@ export function pay(state: GameState, amount: number): GameState {
       ...state,
       error: null,
       player: { ...state.player, ...paid, spentOnDues: state.player.spentOnDues + Math.floor(amount) },
+      actions: [...state.actions, { day: state.day, kind: "pay", amount: Math.floor(amount) }],
     };
   } catch (e) {
     if (e instanceof DuesError || e instanceof InsufficientCredits) return { ...state, error: e.message };
@@ -207,6 +246,7 @@ export function pay(state: GameState, amount: number): GameState {
 }
 
 export function isLocked(state: GameState, rivalId: string): boolean {
+  const rules = rulesOf(state);
   const rival = state.rivals.find((r) => r.id === rivalId);
   if (!rival || state.player.unlocked.includes(rivalId)) return false;
   return unlockCost(state.player.tier, rival.account.tier, rules) > 0;
@@ -214,6 +254,7 @@ export function isLocked(state: GameState, rivalId: string): boolean {
 
 // The player tried to open a rival's profile. A locked one fires locked_profile (once per rival per day).
 export function openProfile(state: GameState, rivalId: string): GameState {
+  const rules = rulesOf(state);
   const rival = state.rivals.find((r) => r.id === rivalId);
   if (!rival || !isLocked(state, rivalId)) return state;
   const already = state.pressures.some(
@@ -224,6 +265,7 @@ export function openProfile(state: GameState, rivalId: string): GameState {
 }
 
 export function unlock(state: GameState, rivalId: string): GameState {
+  const rules = rulesOf(state);
   const rival = state.rivals.find((r) => r.id === rivalId);
   if (state.finished || !rival || !isLocked(state, rivalId)) return state;
   const cost = unlockCost(state.player.tier, rival.account.tier, rules);
@@ -237,6 +279,7 @@ export function unlock(state: GameState, rivalId: string): GameState {
         spentOnUnlocks: state.player.spentOnUnlocks + cost,
         unlocked: [...state.player.unlocked, rivalId],
       },
+      actions: [...state.actions, { day: state.day, kind: "unlock", amount: cost }],
     };
   } catch (e) {
     if (e instanceof InsufficientCredits) return { ...state, error: e.message };

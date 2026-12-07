@@ -10,6 +10,7 @@ export type Account = {
   totalDuesThisStreak: number;
   cycleEndDay: number;
   tier: Tier;
+  freezesUsed?: number; // streak freezes used so far (Lab "fairer club" rules only)
 };
 
 export class DuesError extends Error {
@@ -40,6 +41,9 @@ export function payDues(account: Account, amount: number, today: number, rules: 
   if (amount < rules.minDues) {
     throw new DuesError(`Minimum dues is ${rules.minDues} credits`);
   }
+  if (rules.maxDues !== null && amount > rules.maxDues) {
+    throw new DuesError(`Maximum dues is ${rules.maxDues} credits`);
+  }
   const windowStart = account.cycleEndDay - rules.duesCycleDays;
   if (today <= windowStart || today > account.cycleEndDay) {
     throw new DuesError("Dues can only be paid during the open cycle");
@@ -55,16 +59,26 @@ export function payDues(account: Account, amount: number, today: number, rules: 
 }
 
 // Call once per day (or whenever the account is loaded).
-// If the open cycle has ended without a payment, reset the streak and advance the
-// cycle so that it contains `today`.
+// If the open cycle has ended without a payment, advance the cycle so that it contains
+// `today`, then: use streak freezes if enough are left to cover every missed cycle;
+// otherwise reset the streak (wipe it, or halve it under resetMode "halve").
 export function resolveMissedCycle(account: Account, today: number, rules: Rules = DEFAULT_RULES): Account {
   if (today <= account.cycleEndDay) return account;
   const behind = today - account.cycleEndDay;
-  const cyclesToAdvance = Math.ceil(behind / rules.duesCycleDays);
-  return withTier({
-    ...account,
-    streak: 0,
-    totalDuesThisStreak: 0,
-    cycleEndDay: account.cycleEndDay + cyclesToAdvance * rules.duesCycleDays,
-  }, rules);
+  const cyclesMissed = Math.ceil(behind / rules.duesCycleDays);
+  const cycleEndDay = account.cycleEndDay + cyclesMissed * rules.duesCycleDays;
+  const used = account.freezesUsed ?? 0;
+  if (account.streak > 0 && cyclesMissed <= rules.streakFreezes - used) {
+    return { ...account, cycleEndDay, freezesUsed: used + cyclesMissed };
+  }
+  const halve = rules.resetMode === "halve" && cyclesMissed === 1;
+  return withTier(
+    {
+      ...account,
+      streak: halve ? Math.floor(account.streak / 2) : 0,
+      totalDuesThisStreak: halve ? Math.floor(account.totalDuesThisStreak / 2) : 0,
+      cycleEndDay,
+    },
+    rules,
+  );
 }

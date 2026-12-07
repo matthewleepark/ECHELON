@@ -215,3 +215,31 @@ describe("metrics", () => {
     expect(s.final.gini).toBeGreaterThan(0);
   });
 });
+
+describe("fairer-club rules in the sim", () => {
+  const base = { population: [{ spec: { kind: "forgetful" as const, p: 0.25 }, count: 50 }], days: 90, seed: SEED };
+
+  it("streak freezes mean fewer resets for forgetful players", () => {
+    const strict = runSimulation({ ...base, rules: DEFAULT_RULES });
+    const kind = runSimulation({ ...base, rules: withRules({ streakFreezes: 2 }) });
+    expect(kind.resets.length).toBeLessThan(strict.resets.length);
+  });
+
+  it("halving costs less per reset than wiping", () => {
+    const wipe = runSimulation({ ...base, rules: DEFAULT_RULES });
+    const halve = runSimulation({ ...base, rules: withRules({ resetMode: "halve" }) });
+    const avg = (r: typeof wipe) => r.resets.reduce((s, x) => s + x.scoreLost, 0) / r.resets.length;
+    expect(avg(halve)).toBeLessThan(avg(wipe));
+  });
+
+  it("a dues cap stops maxPayer paying more than the cap", () => {
+    const r = runSimulation({
+      population: [{ spec: { kind: "maxPayer" }, count: 1 }],
+      days: 3,
+      seed: SEED,
+      rules: withRules({ maxDues: 40 }),
+    });
+    expect(r.spentOnDues[0]).toBe(40);
+    expect(r.invalidActions).toBe(0);
+  });
+});

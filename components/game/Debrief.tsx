@@ -3,11 +3,19 @@
 import { useMemo } from "react";
 import { PATTERN_IDS, PATTERNS } from "@/content/patterns";
 import { debrief } from "@/lib/game/debrief";
-import type { GameState } from "@/lib/game/game";
+import { GAME_VARIANTS, type GameState, type GameVariant } from "@/lib/game/game";
 import { TierBadge } from "../TierBadge";
 
 // End-of-game debrief. Computed in the browser; nothing about the run is sent anywhere.
-export function Debrief({ state, onRestart }: { state: GameState; onRestart: () => void }) {
+export function Debrief({
+  state,
+  onRestart,
+  onReplay,
+}: {
+  state: GameState;
+  onRestart: () => void;
+  onReplay: (variant?: GameVariant) => void;
+}) {
   const d = useMemo(() => debrief(state), [state]);
   const spent = d.spentOnDues + d.spentOnUnlocks;
   const maxScore = Math.max(d.score, ...d.comparison.map((c) => c.medianScore), 1);
@@ -15,7 +23,9 @@ export function Debrief({ state, onRestart }: { state: GameState; onRestart: () 
   return (
     <div className="space-y-8">
       <section className="text-center">
-        <p className="eyebrow">Debrief · 30 days</p>
+        <p className="eyebrow">
+          Debrief · 30 days · {GAME_VARIANTS[state.variant ?? "standard"].label} rules
+        </p>
         <h1 className="mt-3 font-display text-5xl font-semibold">
           The club pressured you {d.totalPressures} times.
         </h1>
@@ -56,6 +66,76 @@ export function Debrief({ state, onRestart }: { state: GameState; onRestart: () 
             </li>
           ))}
         </ul>
+      </section>
+
+
+      <section className="panel">
+        <h2 className="font-display text-2xl font-semibold">What you did when it happened</h2>
+        <p className="mt-1 text-sm text-mute">
+          For each tactic: the days it appeared, and on how many of those days you paid dues
+          {d.reactions.some((r) => r.unlockedSameDay > 0) ? " or unlocked a profile" : ""}. This stayed in your
+          browser.
+        </p>
+        <ul className="mt-4 space-y-2 text-sm">
+          {d.reactions
+            .filter((r) => r.days > 0)
+            .map((r) => {
+              const acted = r.patternId === "locked_profile" ? r.unlockedSameDay : r.paidSameDay;
+              const verb = r.patternId === "locked_profile" ? "unlocked a profile" : "paid dues";
+              return (
+                <li key={r.patternId} className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="min-w-40 font-semibold">{PATTERNS[r.patternId].name}</span>
+                  <span className="text-mute">
+                    appeared on {r.days} day{r.days === 1 ? "" : "s"}; you {verb} the same day {acted} time
+                    {acted === 1 ? "" : "s"}
+                    {r.days > 0 ? ` (${Math.round((acted / r.days) * 100)}%)` : ""}.
+                  </span>
+                </li>
+              );
+            })}
+        </ul>
+        <p className="mt-3 text-xs text-mute">
+          Paying on the same day doesn&apos;t prove the tactic caused it, since dues are due anyway. But if the numbers
+          are high for countdowns and streak warnings, those are the moments the design is built around.
+        </p>
+      </section>
+
+      <section className="panel">
+        <h2 className="font-display text-2xl font-semibold">What if you had followed a rule?</h2>
+        <p className="mt-1 text-sm text-mute">
+          The same 30 days and the same rivals, replayed as if you had followed one fixed rule.
+        </p>
+        <table className="mt-4 w-full text-sm">
+          <caption className="sr-only">Replays of your game with fixed rules</caption>
+          <thead className="text-left text-xs text-mute">
+            <tr>
+              <th className="py-1 font-normal">Rule</th>
+              <th className="py-1 font-normal">Final tier</th>
+              <th className="py-1 text-right font-normal">Rank</th>
+              <th className="py-1 text-right font-normal">Spent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="font-semibold text-gold">
+              <td className="py-1.5">You</td>
+              <td className="py-1.5">
+                <TierBadge tier={d.tier} />
+              </td>
+              <td className="py-1.5 text-right tabular-nums">#{d.rank}</td>
+              <td className="py-1.5 text-right tabular-nums">{spent}</td>
+            </tr>
+            {d.whatIf.map((w) => (
+              <tr key={w.strategy} className="border-t border-line/50">
+                <td className="py-1.5">{w.strategy}</td>
+                <td className="py-1.5">
+                  <TierBadge tier={w.tier} />
+                </td>
+                <td className="py-1.5 text-right tabular-nums">#{w.rank}</td>
+                <td className="py-1.5 text-right tabular-nums">{w.spent}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="panel">
@@ -106,8 +186,23 @@ export function Debrief({ state, onRestart }: { state: GameState; onRestart: () 
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <button className="btn-gold" onClick={onRestart}>
-            Play again
+            Play a new game
           </button>
+          {(state.variant ?? "standard") === "standard" ? (
+            <button className="btn-ghost" onClick={() => onReplay("fairer")}>
+              Replay these rivals in a fairer club
+            </button>
+          ) : (
+            <button className="btn-ghost" onClick={() => onReplay("standard")}>
+              Replay with the standard rules
+            </button>
+          )}
+          <button className="btn-ghost" onClick={() => onReplay()}>
+            Replay these same rivals
+          </button>
+          <a href="/quiz" className="btn-ghost">
+            Spot the tactics in real apps
+          </a>
           <a href="/lab" className="btn-ghost">
             Explore the Lab
           </a>

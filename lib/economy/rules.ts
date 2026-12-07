@@ -19,6 +19,10 @@ export type Rules = {
   unlockCostPerGap: number;
   streakMultiplier: number;
   tierFloors: readonly number[]; // five values, Commoner to Sovereign
+  // "Fairer club" switches for the Lab. The Game always uses the defaults.
+  resetMode: "wipe" | "halve"; // what a missed cycle does to streak and dues total
+  streakFreezes: number; // missed cycles forgiven per account (like a streak freeze)
+  maxDues: number | null; // largest single payment allowed; null = no cap
 };
 
 export const DEFAULT_RULES: Rules = Object.freeze({
@@ -29,6 +33,9 @@ export const DEFAULT_RULES: Rules = Object.freeze({
   unlockCostPerGap: UNLOCK_COST_PER_GAP,
   streakMultiplier: STREAK_MULTIPLIER_PER_STREAK,
   tierFloors: TIER_FLOORS,
+  resetMode: "wipe",
+  streakFreezes: 0,
+  maxDues: null,
 });
 
 export function withRules(overrides: Partial<Rules>): Rules {

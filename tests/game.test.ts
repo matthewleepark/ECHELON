@@ -155,3 +155,60 @@ describe("game loop", () => {
     expect(d.rank).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("debrief extras", () => {
+  it("logs player actions by day", () => {
+    const g = pay(checkIn(newGame(SEED)), 20);
+    expect(g.actions).toEqual([
+      { day: 1, kind: "checkin", amount: 10 },
+      { day: 1, kind: "pay", amount: 20 },
+    ]);
+    expect(pay(g, 20).actions).toHaveLength(2); // a rejected payment is not logged
+  });
+
+  it("counts how often the player paid on the same day a tactic fired", () => {
+    let g = newGame(SEED); // countdown fires on day 1
+    g = pay(g, 20);
+    for (let d = 0; d < 3; d++) g = nextDay(g); // day 4: new cycle opens, countdown again, no payment
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    const r = debrief(g).reactions.find((x) => x.patternId === "countdown")!;
+    expect(r.days).toBeGreaterThanOrEqual(2);
+    expect(r.paidSameDay).toBe(1);
+  });
+
+  it("what-if replays the same 30 days with a fixed rule", () => {
+    let g = newGame(SEED);
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    const d = debrief(g);
+    const minimum = d.whatIf.find((w) => w.strategy === "minimumPayer")!;
+    expect(minimum.score).toBe(700); // 20 x 10 cycles x (1 + 0.25 x 10)
+    expect(minimum.tier).toBe("Elite");
+    expect(minimum.rank).toBeGreaterThanOrEqual(1);
+    expect(minimum.rank).toBeLessThanOrEqual(26);
+  });
+});
+
+describe("game rule variants", () => {
+  it("defaults to the standard rules", () => {
+    expect(newGame(SEED).variant).toBe("standard");
+  });
+
+  it("no-multiplier: score is just dues paid", () => {
+    let g = newGame(SEED, "no-multiplier");
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    expect(debrief(g).whatIf.find((w) => w.strategy === "minimumPayer")!.score).toBe(200);
+  });
+
+  it("fairer: a streak freeze covers the first miss, and dues are capped at 60", () => {
+    let g = newGame(SEED, "fairer");
+    expect(pay(g, 61).error).toMatch(/Maximum/);
+    g = pay(g, 60); // streak 1, next window days 4-6
+    for (let d = 0; d < 6; d++) g = nextDay(g); // day 7: missed, freeze used
+    expect(g.player.streak).toBe(1);
+    expect(g.pressures.some((p) => p.patternId === "reset_shame")).toBe(false);
+  });
+
+  it("the same seed with a different variant keeps the same rival names", () => {
+    expect(newGame(SEED, "fairer").rivals.map((r) => r.name)).toEqual(newGame(SEED).rivals.map((r) => r.name));
+  });
+});
