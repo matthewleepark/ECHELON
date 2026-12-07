@@ -12,6 +12,39 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-06 — Claude Code session (for Matthew Park)
+**Did:**
+- **Fairer club rules (shared economy file):** added `resetMode` ("wipe" or "halve"), `streakFreezes`, and `maxDues` to `Rules`. The defaults keep the Game's rules exactly as before.
+  - The sim now counts any streak loss as a reset, and `scoreLost` is the score before minus the score after.
+  - `maxPayer` and `random` stay under the dues cap.
+- **Game:**
+  - `/game?seed=N` replays the same game, and the seed stays in the URL.
+  - Added a player action log (the save format is now v3).
+  - The debrief gained "What you did when it happened" (same-day reactions to each tactic) and "What if you had followed a rule?" (the same 30 days replayed as minimumPayer, lateRiser and maxPayer).
+- **Quiz:** `/quiz` asks about the 13 sourced examples with 4 options each, shuffled with a seed.
+- **Lab:** fairer-club controls with a "Try a fairer club" preset (halve, 1 freeze, cap 60); settings in the URL plus "Copy link"; and "Explain this run" via the new `/api/explain`.
+- **`/api/explain`:** numbers-only allowlist validation, 20 calls per 10 min per IP, a cache, and a template fallback. The key is read only in the route.
+
+**Decided:**
+- Chose a streak freeze over a grace day, because grace days make dues windows overlap so a player could pay twice in one day.
+- Halving only applies when exactly one cycle was missed; missing several at once still wipes.
+- A freeze is used only if enough are left to cover every missed cycle.
+- Same-day reactions are labeled in the UI as correlation, not proof.
+
+**Checked:**
+- `npm run lint` clean, `npm test` 122 passing, `npm run build` passes.
+- In headless Edge: `/game?seed=7` gave identical leaderboards in two fresh browsers, and a full game showed both new debrief sections.
+- Answered all 13 quiz questions.
+- `/lab?mult=0&seed=3` loaded those settings.
+- The fairer-club preset dropped Gini from 0.44 to 0.35 (1,000 players, 90 days, seed 1). "Explain this run" showed the fallback with no key.
+- No console errors anywhere.
+
+**Next:** Same as 2026-12-02 (predictions, CATALOG check, deploy, try the guide and explain with a real key).
+
+**Open questions:** Under "halve", streaks lost goes up (1,276 vs 1,142) because a halving counts as a reset. Should the Findings or Lab explain that, or count halvings separately?
+
+---
+
 ## 2026-12-02 — Claude Code session (for Matthew Park)
 **Did:** Built v2 end to end from CLAUDE.md and PLAN.md.
 - **Teardown:** removed Supabase, auth pages, middleware, server actions, member pages, event logging, consent, cron + `vercel.json`, the v1 concierge, `lib/social`, and their tests. Removed `@supabase/*` and the `test:db` script; added `recharts` and `tsx`.

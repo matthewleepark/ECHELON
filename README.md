@@ -4,15 +4,16 @@ A status club, taken apart. TCSS 490 Artifact 5 (The Moonshot), UW Tacoma, Autum
 
 Echelon is a status economy: play credits buy dues, dues keep a streak, and the streak multiplies your status from Commoner up to Sovereign. Higher-tier profiles cost credits to see. v2 turns that economy into two things:
 
-- **The Game** (`/game`): a 30-day, single-player run against 25 rule-based rivals. Every pressure tactic is labeled the moment it appears (countdowns, streak-loss warnings, rank drops, rival overtakes, locked profiles, "almost there" nudges, public resets), and an AI **Pattern Guide** explains why each one works. A debrief at the end shows what was used on you and how your run compares with the Lab's strategies.
-- **The Lab** (`/lab`): the same rules run on up to thousands of simulated players following fixed strategies. Change the multiplier, cycle length, or minimum dues and see what happens to inequality, streak survival, and time to Sovereign.
+- **The Game** (`/game`): a 30-day, single-player run against 25 rule-based rivals. Every pressure tactic is labeled the moment it appears (countdowns, streak-loss warnings, rank drops, rival overtakes, locked profiles, "almost there" nudges, public resets), and an AI **Pattern Guide** explains why each one works. A debrief at the end shows what was used on you, what you did on the days each tactic appeared, what would have happened if you'd followed a fixed rule, and how your run compares with the Lab's strategies. `/game?seed=7` always plays the same game (handy for demos).
+- **The Lab** (`/lab`): the same rules run on up to thousands of simulated players following fixed strategies. Change the multiplier, cycle length, or minimum dues, or try a "fairer club" (halve streaks instead of wiping them, streak freezes, a dues cap), and see what happens to inequality, streak survival, and time to Sovereign. Settings live in the URL, so runs can be shared, and "Explain this run" writes a plain-language summary from the numbers.
+- **Quiz** (`/quiz`): 13 real-app examples (each with a source); pick which tactic each one is.
 - **Findings** (`/findings`): five questions we pre-registered in [docs/PREREG.md](docs/PREREG.md), with results once the run is done.
 
 No accounts, no database, no tracking. The game lives in your browser. See [CLAUDE.md](CLAUDE.md) for the rules we work by and [PLAN.md](PLAN.md) for the schedule.
 
 ## Stack
 
-Next.js 15 (App Router, TypeScript, Tailwind 4) · Recharts · Anthropic API (`claude-haiku-5-5`, Pattern Guide only) · Vitest · Vercel
+Next.js 15 (App Router, TypeScript, Tailwind 4) · Recharts · Anthropic API (`claude-haiku-5-5`, Pattern Guide and Lab summaries) · Vitest · Vercel
 
 ## Run it
 
@@ -45,6 +46,8 @@ Only do the real run after every prediction in `docs/PREREG.md` is filled in and
 | `lib/economy` | The game rules (pure functions). `rules.ts` lets the Lab pass different parameters; `constants.ts` is the default set the Game uses. |
 | `lib/sim` | Lab engine: seeded RNG, the 7 strategies, the runner, and metrics (Gini, top-10% share, survival, days to Sovereign, cost of a reset). |
 | `lib/game` | Game loop, rivals, the 7 pressure triggers, and the debrief. |
+| `lib/explain` + `app/api/explain` | Lab run summary: numbers-only request allowlist, rate limit, cache, and a template fallback. |
+| `lib/quiz` | Builds the quiz from the pattern cards. |
 | `lib/guide` + `app/api/guide` | Pattern Guide prompt, request validation, rate limit (30 per 10 min per IP), cache, and fallback text. |
 | `content/patterns.ts` | Pattern cards. Real-world examples come only from `docs/CATALOG.md`, which has a source for each. |
 | `scripts/run-prereg.ts` | Runs the pre-registered questions. |
