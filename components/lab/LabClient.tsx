@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -17,8 +18,10 @@ import {
 } from "recharts";
 import { DEFAULT_RULES, withRules, type Rules } from "@/lib/economy/rules";
 import { TIERS } from "@/lib/economy/tiers";
-import { summarize, type SimSummary } from "@/lib/sim/metrics";
-import { DEFAULT_MIX, equalMix, runSimulation } from "@/lib/sim/runner";
+import type { SimSummary } from "@/lib/sim/metrics";
+import type { Band } from "@/lib/sim/many";
+import { DEFAULT_MIX } from "@/lib/sim/runner";
+import { useSimWorker } from "./useSimWorker";
 import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
 
 // Palettes validated with the dataviz validator against the panel surface #1d1714 (dark):
@@ -44,6 +47,7 @@ type Params = {
   players: number;
   days: number;
   seed: number;
+  seeds: number; // how many seeds to run (seed, seed+1, ...); bands show the spread
   // "Fairer club" switches (numbers so they fit in the URL): halve 1 = halve instead of wipe,
   // freezes = streak freezes per player, cap 0 = no dues cap.
   halve: number;
@@ -59,6 +63,7 @@ const URL_KEYS: Record<keyof Params, string> = {
   players: "players",
   days: "days",
   seed: "seed",
+  seeds: "seeds",
   halve: "halve",
   freezes: "freezes",
   cap: "cap",
@@ -71,6 +76,7 @@ const LIMITS: Record<keyof Params, [number, number]> = {
   players: [70, 3000],
   days: [10, 365],
   seed: [0, 4294967295],
+  seeds: [1, 10],
   halve: [0, 1],
   freezes: [0, 10],
   cap: [0, 1000],
@@ -109,6 +115,7 @@ const DEFAULTS: Params = {
   players: 1000,
   days: 90,
   seed: 1,
+  seeds: 1,
   halve: 0,
   freezes: 0,
   cap: 0,
@@ -229,7 +236,9 @@ function sampleDays<T>(rows: T[]): T[] {
 
 export function LabClient() {
   const [params, setParams] = useState<Params>(DEFAULTS);
-  const [ran, setRan] = useState<{ params: Params; summary: SimSummary; ms: number } | null>(null);
+  const [ran, setRan] = useState<{ params: Params; summary: SimSummary; band: Band[]; ms: number } | null>(null);
+  const sim = useSimWorker();
+  const latest = useRef(0);
   const [running, setRunning] = useState(false);
   const [explanation, setExplanation] = useState<{ text: string; source: "ai" | "fallback" } | "loading" | null>(null);
   const [copied, setCopied] = useState(false);
@@ -238,14 +247,18 @@ export function LabClient() {
     setRunning(true);
     setExplanation(null);
     writeUrl(p);
-    // Let the button repaint before the (synchronous) simulation runs.
-    setTimeout(() => {
-      const t0 = performance.now();
-      const result = runSimulation({ rules: rulesFor(p), population: equalMix(p.players), days: p.days, seed: p.seed });
-      const summary = summarize(result);
-      setRan({ params: p, summary, ms: Math.round(performance.now() - t0) });
-      setRunning(false);
-    }, 20);
+    const ticket = ++latest.current;
+    const t0 = performance.now();
+    const seeds = Array.from({ length: Math.round(p.seeds) }, (_, i) => (p.seed + i) >>> 0);
+    sim
+      .many({ rules: rulesFor(p), players: p.players, days: p.days, seeds })
+      .then((r) => {
+        if (ticket !== latest.current) return; // a newer run started
+        setRan({ params: p, summary: r.summary, band: r.band, ms: Math.round(performance.now() - t0) });
+      })
+      .finally(() => {
+        if (ticket === latest.current) setRunning(false);
+      });
   }
 
   useEffect(() => {
@@ -309,7 +322,12 @@ export function LabClient() {
   const data = useMemo(() => {
     if (!ran) return null;
     const s = ran.summary;
-    const inequality = s.gini.map((g, i) => ({ day: i + 1, gini: g, top10: s.top10[i] }));
+    // With several seeds, lines are the mean across seeds and the bands are min to max.
+    const inequality = ran.band.map((b) => ({
+      ...b,
+      giniRange: [b.giniMin, b.giniMax] as [number, number],
+      top10Range: [b.top10Min, b.top10Max] as [number, number],
+    }));
     const tiers = s.tiers.map((counts, i) => ({
       day: i + 1,
       ...Object.fromEntries(TIERS.map((t, j) => [t, counts[j]])),
@@ -349,6 +367,17 @@ export function LabClient() {
           <NumberField label="Players" value={params.players} onChange={set("players")} min={70} max={3000} step={10} />
           <NumberField label="Days" value={params.days} onChange={set("days")} min={10} max={365} step={10} />
           <NumberField label="Seed" value={params.seed} onChange={set("seed")} min={0} max={4294967295} step={1} />
+        </div>
+        <div className="mt-4 max-w-xs">
+          <NumberField
+            label="Seeds to average"
+            value={params.seeds}
+            onChange={set("seeds")}
+            min={1}
+            max={10}
+            step={1}
+            hint="More than 1 shows how much results vary by luck"
+          />
         </div>
         <h3 className="eyebrow mt-6">Fairer club (try a less punishing design)</h3>
         <div className="mt-3 grid gap-4 sm:grid-cols-3">
@@ -470,24 +499,46 @@ export function LabClient() {
           <div className="grid gap-6 xl:grid-cols-2">
             <ChartCard
               title="Does status concentrate?"
-              subtitle="Gini coefficient of status score, and the share held by the top 10%, each day."
+              subtitle={
+                ran.params.seeds > 1
+                  ? `Mean over ${ran.params.seeds} seeds; the shaded band is the lowest to highest seed. On the last day, Gini ranges ${ran.band.at(-1)!.giniMin.toFixed(3)}–${ran.band.at(-1)!.giniMax.toFixed(3)} across seeds${
+                      ran.band.at(-1)!.giniMax - ran.band.at(-1)!.giniMin < 0.01 ? ", so narrow the band is hard to see: luck barely matters at this size" : ""
+                    }.`
+                  : "Gini coefficient of status score, and the share held by the top 10%, each day. Set seeds above 1 to see how much luck matters."
+              }
               table={
                 <Table
-                  head={["Day", "Gini", "Top 10% share"]}
-                  rows={sampleDays(data.inequality).map((r) => [r.day, r.gini.toFixed(3), pct(r.top10)])}
+                  head={["Day", "Gini (mean)", "Gini range", "Top 10% (mean)", "Top 10% range"]}
+                  rows={sampleDays(data.inequality).map((r) => [
+                    r.day,
+                    r.gini.toFixed(3),
+                    `${r.giniMin.toFixed(3)}–${r.giniMax.toFixed(3)}`,
+                    pct(r.top10),
+                    `${pct(r.top10Min)}–${pct(r.top10Max)}`,
+                  ])}
                 />
               }
             >
               <ResponsiveContainer>
-                <LineChart data={data.inequality} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+                <ComposedChart data={data.inequality} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
                   {GRID}
                   <XAxis dataKey="day" {...AXIS} />
                   <YAxis domain={[0, 1]} tickFormatter={pct} {...AXIS} />
-                  <Tooltip {...TOOLTIP} formatter={(v) => pct(Number(v))} labelFormatter={(d) => `Day ${d}`} />
+                  <Tooltip
+                    {...TOOLTIP}
+                    formatter={(v) => (Array.isArray(v) ? `${pct(Number(v[0]))}–${pct(Number(v[1]))}` : pct(Number(v)))}
+                    labelFormatter={(d) => `Day ${d}`}
+                  />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
+                  {ran.params.seeds > 1 && (
+                    <Area name="Gini range" dataKey="giniRange" stroke="none" fill={SERIES[0]} fillOpacity={0.2} legendType="none" isAnimationActive={false} />
+                  )}
+                  {ran.params.seeds > 1 && (
+                    <Area name="Top 10% range" dataKey="top10Range" stroke="none" fill={SERIES[1]} fillOpacity={0.2} legendType="none" isAnimationActive={false} />
+                  )}
                   <Line name="Gini" dataKey="gini" stroke={SERIES[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
                   <Line name="Top 10% share" dataKey="top10" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
-                </LineChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </ChartCard>
 
