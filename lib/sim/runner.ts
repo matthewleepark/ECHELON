@@ -96,14 +96,16 @@ export function runSimulation(config: SimConfig): SimResult {
     for (let i = 0; i < n; i++) {
       const before = accounts[i];
       let a: SimAccount = { ...resolveMissedCycle(before, day, rules), resets: before.resets };
-      if (a.streak === 0 && before.streak > 0) {
+      if (a.streak < before.streak) {
         a.resets += 1;
         result.resets.push({
           member: i,
           day,
-          scoreLost: statusScore(before.totalDuesThisStreak, before.streak, rules),
+          scoreLost:
+            statusScore(before.totalDuesThisStreak, before.streak, rules) -
+            statusScore(a.totalDuesThisStreak, a.streak, rules),
           tierAtReset: tierIndex(before.tier),
-          streakLost: before.streak,
+          streakLost: before.streak, // length of the streak that was broken
         });
       }
 

@@ -38,7 +38,9 @@ export function makeStrategy(spec: StrategySpec, rules: Rules): Strategy {
 
     case "maxPayer":
       return (a, day) =>
-        windowInfo(a, day, rules).first && a.credits >= rules.minDues ? { kind: "pay", amount: a.credits } : SKIP;
+        windowInfo(a, day, rules).first && a.credits >= rules.minDues
+          ? { kind: "pay", amount: Math.min(a.credits, rules.maxDues ?? Infinity) }
+          : SKIP;
 
     // The miss is decided once, on the first day of the window.
     case "forgetful": {
@@ -74,7 +76,7 @@ export function makeStrategy(spec: StrategySpec, rules: Rules): Strategy {
       return (a, day, rng) => {
         if (!windowInfo(a, day, rules).open || a.credits < rules.minDues) return SKIP;
         if (rng.chance(0.5)) return SKIP;
-        return { kind: "pay", amount: rng.int(rules.minDues, a.credits) };
+        return { kind: "pay", amount: rng.int(rules.minDues, Math.min(a.credits, rules.maxDues ?? Infinity)) };
       };
   }
 }
