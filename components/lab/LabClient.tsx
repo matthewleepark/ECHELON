@@ -44,7 +44,63 @@ type Params = {
   players: number;
   days: number;
   seed: number;
+  // "Fairer club" switches (numbers so they fit in the URL): halve 1 = halve instead of wipe,
+  // freezes = streak freezes per player, cap 0 = no dues cap.
+  halve: number;
+  freezes: number;
+  cap: number;
 };
+
+// Short URL keys, so a run can be shared: /lab?mult=0&seed=3
+const URL_KEYS: Record<keyof Params, string> = {
+  multiplier: "mult",
+  cycleDays: "cycle",
+  minDues: "min",
+  players: "players",
+  days: "days",
+  seed: "seed",
+  halve: "halve",
+  freezes: "freezes",
+  cap: "cap",
+};
+
+const LIMITS: Record<keyof Params, [number, number]> = {
+  multiplier: [0, 1],
+  cycleDays: [1, 14],
+  minDues: [1, 100],
+  players: [70, 3000],
+  days: [10, 365],
+  seed: [0, 4294967295],
+  halve: [0, 1],
+  freezes: [0, 10],
+  cap: [0, 1000],
+};
+
+function paramsFromUrl(): Params {
+  const q = new URLSearchParams(window.location.search);
+  const p = { ...DEFAULTS };
+  for (const k of Object.keys(URL_KEYS) as (keyof Params)[]) {
+    const raw = q.get(URL_KEYS[k]);
+    if (raw === null || raw.trim() === "") continue;
+    const v = Number(raw);
+    const [min, max] = LIMITS[k];
+    if (Number.isFinite(v)) p[k] = Math.min(max, Math.max(min, v));
+  }
+  return p;
+}
+
+function writeUrl(p: Params) {
+  try {
+    const url = new URL(window.location.href);
+    for (const k of Object.keys(URL_KEYS) as (keyof Params)[]) {
+      if (p[k] === DEFAULTS[k]) url.searchParams.delete(URL_KEYS[k]);
+      else url.searchParams.set(URL_KEYS[k], String(p[k]));
+    }
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Not important if it fails.
+  }
+}
 
 const DEFAULTS: Params = {
   multiplier: DEFAULT_RULES.streakMultiplier,
@@ -53,10 +109,22 @@ const DEFAULTS: Params = {
   players: 1000,
   days: 90,
   seed: 1,
+  halve: 0,
+  freezes: 0,
+  cap: 0,
 };
 
+const FAIRER: Partial<Params> = { halve: 1, freezes: 1, cap: 60 };
+
 function rulesFor(p: Params): Rules {
-  return withRules({ streakMultiplier: p.multiplier, duesCycleDays: p.cycleDays, minDues: p.minDues });
+  return withRules({
+    streakMultiplier: p.multiplier,
+    duesCycleDays: p.cycleDays,
+    minDues: p.minDues,
+    resetMode: p.halve ? "halve" : "wipe",
+    streakFreezes: Math.floor(p.freezes),
+    maxDues: p.cap > 0 ? Math.max(p.cap, p.minDues) : null,
+  });
 }
 
 function NumberField({
@@ -163,9 +231,13 @@ export function LabClient() {
   const [params, setParams] = useState<Params>(DEFAULTS);
   const [ran, setRan] = useState<{ params: Params; summary: SimSummary; ms: number } | null>(null);
   const [running, setRunning] = useState(false);
+  const [explanation, setExplanation] = useState<{ text: string; source: "ai" | "fallback" } | "loading" | null>(null);
+  const [copied, setCopied] = useState(false);
 
   function run(p: Params = params) {
     setRunning(true);
+    setExplanation(null);
+    writeUrl(p);
     // Let the button repaint before the (synchronous) simulation runs.
     setTimeout(() => {
       const t0 = performance.now();
@@ -177,8 +249,60 @@ export function LabClient() {
   }
 
   useEffect(() => {
-    run(DEFAULTS);
+    const p = paramsFromUrl();
+    setParams(p);
+    run(p);
   }, []);
+
+  async function explain() {
+    if (!ran) return;
+    const s = ran.summary;
+    const r = rulesFor(ran.params);
+    // Only computed numbers and fixed strategy names are sent.
+    const body = {
+      rules: {
+        multiplier: r.streakMultiplier,
+        cycleDays: r.duesCycleDays,
+        minDues: r.minDues,
+        resetMode: r.resetMode,
+        streakFreezes: r.streakFreezes,
+        maxDues: r.maxDues,
+      },
+      players: ran.params.players,
+      days: ran.params.days,
+      gini: Math.min(1, Math.max(0, s.final.gini)),
+      top10: s.final.top10,
+      sovereigns: s.final.tiers[4],
+      resets: s.final.resets,
+      sovereignDay: Object.fromEntries(STRATEGIES.map((name) => [name, s.sovereign[name]?.median ?? null])),
+    };
+    setExplanation("loading");
+    try {
+      const res = await fetch("/api/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { text?: string; source?: string };
+      setExplanation(
+        data.text
+          ? { text: data.text, source: data.source === "ai" ? "ai" : "fallback" }
+          : { text: "The summary isn't available right now. The charts below show the same numbers.", source: "fallback" },
+      );
+    } catch {
+      setExplanation({ text: "The summary isn't available right now. The charts below show the same numbers.", source: "fallback" });
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   const set = (k: keyof Params) => (v: number) => setParams((p) => ({ ...p, [k]: v }));
 
@@ -226,6 +350,41 @@ export function LabClient() {
           <NumberField label="Days" value={params.days} onChange={set("days")} min={10} max={365} step={10} />
           <NumberField label="Seed" value={params.seed} onChange={set("seed")} min={0} max={4294967295} step={1} />
         </div>
+        <h3 className="eyebrow mt-6">Fairer club (try a less punishing design)</h3>
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label htmlFor="reset-mode" className="mb-1 block text-xs text-mute">
+              A missed cycle…
+            </label>
+            <select
+              id="reset-mode"
+              className="field"
+              value={params.halve}
+              onChange={(e) => set("halve")(Number(e.target.value))}
+            >
+              <option value={0}>wipes the streak (game default)</option>
+              <option value={1}>halves the streak</option>
+            </select>
+          </div>
+          <NumberField
+            label="Streak freezes per player"
+            value={params.freezes}
+            onChange={set("freezes")}
+            min={0}
+            max={10}
+            step={1}
+            hint="Missed cycles forgiven, like a streak freeze"
+          />
+          <NumberField
+            label="Dues cap (0 = none)"
+            value={params.cap}
+            onChange={set("cap")}
+            min={0}
+            max={1000}
+            step={10}
+            hint="Largest payment allowed per cycle"
+          />
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button className="btn-gold" onClick={() => run()} disabled={running}>
             {running ? "Running…" : "Run simulation"}
@@ -241,8 +400,22 @@ export function LabClient() {
           >
             {params.multiplier === 0 ? "Restore multiplier to 0.25" : "Try with no multiplier"}
           </button>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              const p = { ...params, ...FAIRER };
+              setParams(p);
+              run(p);
+            }}
+            disabled={running}
+          >
+            Try a fairer club
+          </button>
           <button className="text-xs text-mute underline hover:text-cream" onClick={() => setParams(DEFAULTS)}>
             Reset to defaults
+          </button>
+          <button className="text-xs text-mute underline hover:text-cream" onClick={copyLink}>
+            {copied ? "Link copied" : "Copy link to this run"}
           </button>
           {changed && <span className="text-xs text-gold">Settings changed: press Run to update the charts.</span>}
         </div>
@@ -267,6 +440,27 @@ export function LabClient() {
                 <p className="mt-1 text-[0.7rem] text-mute">{note}</p>
               </div>
             ))}
+          </section>
+          <section className="panel">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="eyebrow">In plain words</h2>
+              {explanation !== "loading" && (
+                <button className="btn-ghost" onClick={explain}>
+                  {explanation ? "Explain again" : "Explain this run"}
+                </button>
+              )}
+            </div>
+            {explanation === "loading" && <p className="mt-3 text-sm text-mute">Writing a summary…</p>}
+            {explanation && explanation !== "loading" && (
+              <>
+                <p className="mt-3">{explanation.text}</p>
+                <p className="mt-2 text-[0.7rem] text-mute">
+                  {explanation.source === "ai"
+                    ? "Written by Claude Haiku from the numbers on this page only."
+                    : "Written from the numbers on this page (the AI summary is unavailable right now)."}
+                </p>
+              </>
+            )}
           </section>
           <p className="text-right text-[0.7rem] text-mute">
             Ran {ran.params.players} players × {ran.params.days} days in {ran.ms} ms (multiplier {ran.params.multiplier},
