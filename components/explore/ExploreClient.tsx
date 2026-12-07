@@ -14,7 +14,35 @@ import {
 } from "recharts";
 import { DEFAULT_RULES, type Rules } from "@/lib/economy/rules";
 import { DESIGN_GRID, type DesignPoint } from "@/lib/sim/sweep";
-import { useSimWorker, type SweepResult } from "../lab/useSimWorker";
+import { useSimWorker, type SensitivityResult, type SweepResult } from "../lab/useSimWorker";
+import { direction, NEGLIGIBLE } from "@/lib/sim/sensitivity";
+import type { AblationRow } from "@/lib/sim/ablation";
+import { toCsv } from "@/lib/sim/csv";
+
+function download(name: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const EFFECTS = [
+  ["countdown", "Countdown"],
+  ["streakWarning", "Streak warning"],
+  ["almostThere", "Almost-there"],
+  ["none", "All three"],
+] as const;
+const signed = (v: number) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+
+const TACTIC_LABEL: Record<string, string> = {
+  all: "All three tactics on",
+  "no-countdown": "Without the countdown",
+  "no-streakWarning": "Without the streak warning",
+  "no-almostThere": "Without the almost-there nudge",
+  none: "No tactics at all",
+};
 
 // Colors from the validated categorical order (dark surface #1d1714).
 const OTHER = "#338ced";
@@ -55,12 +83,39 @@ export function ExploreClient() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<SweepResult | null>(null);
   const [ms, setMs] = useState(0);
+  const [responsive, setResponsive] = useState(false);
+  const [ablation, setAblation] = useState<AblationRow[] | "running" | null>(null);
+
+  const [sens, setSens] = useState<SensitivityResult | "running" | null>(null);
+
+  async function runSensitivity() {
+    setSens("running");
+    const seeds = Array.from({ length: settings.seeds }, (_, i) => i + 1);
+    setSens(await sim.sensitivity(DEFAULT_RULES, { players: settings.players, days: settings.days, seeds }));
+  }
+
+  async function runAblation() {
+    setAblation("running");
+    const seeds = Array.from({ length: settings.seeds }, (_, i) => i + 1);
+    setAblation(await sim.ablation(DEFAULT_RULES, { players: settings.players, days: settings.days, seeds }));
+  }
+
+  function downloadSweep() {
+    if (!result) return;
+    download(
+      "echelon-sweep.csv",
+      toCsv(
+        ["design", "gini_mean", "gini_min", "gini_max", "top10_share", "dues_per_player_day", "live_streak_share", "best_tradeoff"],
+        rows.map((r) => [r.label, r.gini.mean.toFixed(4), r.gini.min.toFixed(4), r.gini.max.toFixed(4), r.top10.toFixed(4), r.duesPerPlayerDay.toFixed(4), r.activeStreakShare.toFixed(4), r.onFront ? "yes" : "no"]),
+      ),
+    );
+  }
 
   async function go() {
     const t0 = performance.now();
     setProgress({ done: 0, total: DESIGN_GRID.length });
     const seeds = Array.from({ length: settings.seeds }, (_, i) => i + 1);
-    const r = await sim.sweep(DESIGN_GRID, { players: settings.players, days: settings.days, seeds }, (done, total) =>
+    const r = await sim.sweep(DESIGN_GRID, { players: settings.players, days: settings.days, seeds, population: responsive ? "responsive" : "fixed" }, (done, total) =>
       setProgress({ done, total }),
     );
     setResult(r);
@@ -120,6 +175,11 @@ export function ExploreClient() {
             </div>
           ))}
         </div>
+        <label className="mt-4 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={responsive} onChange={(e) => setResponsive(e.target.checked)} />
+          Use the responsive population (adds a climber and a nudgeable player whose responses are modeled
+          assumptions; exploratory)
+        </label>
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <button className="btn-gold" onClick={go} disabled={progress !== null}>
             {progress ? "Running…" : result ? "Run the sweep again" : `Run all ${DESIGN_GRID.length} designs`}
@@ -227,6 +287,9 @@ export function ExploreClient() {
             </ResponsiveContainer>
           </div>
 
+          <button className="mt-3 text-xs text-mute underline hover:text-cream" onClick={downloadSweep}>
+            Download the sweep (CSV)
+          </button>
           <details className="mt-3 text-sm" open>
             <summary className="cursor-pointer text-xs text-gold">All designs as a table</summary>
             <div className="mt-2 overflow-x-auto">
@@ -268,6 +331,153 @@ export function ExploreClient() {
           </details>
         </section>
       )}
+
+      <section className="panel">
+        <h2 className="font-display text-2xl font-semibold">What each tactic is worth (in the model)</h2>
+        <p className="mt-2 text-sm text-mute">
+          Runs the responsive population under the Game rules five times: with the countdown, streak warning and
+          almost-there nudge all on, with each one removed, and with none. The nudgeable player&apos;s reactions are
+          assumptions we wrote down, not measurements of people, so read the changes as &quot;what the model says if
+          those assumptions held.&quot;
+        </p>
+        <button className="btn-ghost mt-4" onClick={runAblation} disabled={ablation === "running"}>
+          {ablation === "running" ? "Running…" : ablation ? "Run again" : "Run the tactic test"}
+        </button>
+        {Array.isArray(ablation) && (
+          <>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-xs tabular-nums">
+                <thead className="text-left text-mute">
+                  <tr>
+                    <th className="py-1 pr-3 font-normal">Variant</th>
+                    <th className="py-1 pr-3 font-normal">Dues / player / day</th>
+                    <th className="py-1 pr-3 font-normal">Change vs. all on</th>
+                    <th className="py-1 pr-3 font-normal">Streaks lost / player</th>
+                    <th className="py-1 font-normal">Gini</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ablation.map((r) => (
+                    <tr key={r.id} className="border-t border-line/50">
+                      <td className="py-1.5 pr-3">{TACTIC_LABEL[r.id] ?? r.id}</td>
+                      <td className="py-1.5 pr-3">{r.duesPerPlayerDay.toFixed(3)}</td>
+                      <td className="py-1.5 pr-3">
+                        {r.id === "all" ? "—" : `${r.changeVsAll > 0 ? "+" : ""}${(r.changeVsAll * 100).toFixed(1)}%`}
+                      </td>
+                      <td className="py-1.5 pr-3">{r.resetsPerPlayer.toFixed(2)}</td>
+                      <td className="py-1.5">{r.gini.toFixed(3)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-sm text-mute">
+              Tactics interact. Removing the streak warning can <em>raise</em> dues in this model: more players lose
+              their streak, fall back to Commoner, and there the next tier is cheap enough that the almost-there nudge
+              fires. A tactic&apos;s worth depends on which other tactics are running.
+            </p>
+            <button
+              className="mt-2 text-xs text-mute underline hover:text-cream"
+              onClick={() =>
+                download(
+                  "echelon-tactics.csv",
+                  toCsv(
+                    ["variant", "dues_per_player_day", "change_vs_all", "resets_per_player", "gini"],
+                    ablation.map((r) => [r.id, r.duesPerPlayerDay.toFixed(4), r.changeVsAll.toFixed(4), r.resetsPerPlayer.toFixed(4), r.gini.toFixed(4)]),
+                  ),
+                )
+              }
+            >
+              Download (CSV)
+            </button>
+          </>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2 className="font-display text-2xl font-semibold">Does this depend on our assumptions?</h2>
+        <p className="mt-2 text-sm text-mute">
+          The nudgeable player&apos;s reactions are numbers we chose. This test moves each one to a lower and a higher
+          value, one at a time, and reruns the tactic test (7 tactic tests, 35 runs per seed). Each cell is the change in
+          dues when that tactic is removed. A cell marked <strong className="text-cream">flips</strong> means the
+          direction of the effect changed, so that conclusion depends on the assumption. Changes under{" "}
+          {(NEGLIGIBLE * 100).toFixed(1)}% count as about zero.
+        </p>
+        <button className="btn-ghost mt-4" onClick={runSensitivity} disabled={sens === "running"}>
+          {sens === "running" ? "Running… (this takes a little while)" : sens ? "Run again" : "Run the assumption test"}
+        </button>
+        {sens && sens !== "running" && (
+          <>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-xs tabular-nums">
+                <thead className="text-left text-mute">
+                  <tr>
+                    <th className="py-1 pr-3 font-normal">Assumption</th>
+                    <th className="py-1 pr-3 font-normal">Value</th>
+                    {EFFECTS.map(([k, label]) => (
+                      <th key={k} className="py-1 pr-3 font-normal">
+                        Remove {label.toLowerCase()}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[sens.baseline, ...sens.rows].map((r) => (
+                    <tr key={r.id} className={`border-t border-line/50 ${r.id === "baseline" ? "text-gold" : ""}`}>
+                      <td className="py-1.5 pr-3">{r.label}</td>
+                      <td className="py-1.5 pr-3">{r.value ?? "0.5 / 0.8 / 3"}</td>
+                      {EFFECTS.map(([k]) => {
+                        const v = r.effects[k];
+                        const flip = r.flipped.includes(k);
+                        return (
+                          <td key={k} className={`py-1.5 pr-3 ${flip ? "font-semibold text-[#e76624]" : ""}`}>
+                            {direction(v) === 0 ? `≈0 (${signed(v)})` : signed(v)}
+                            {flip && " flips"}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="mt-3 space-y-1 text-sm text-mute">
+              {EFFECTS.map(([k, label]) => {
+                const flips = sens.rows.filter((r) => r.flipped.includes(k));
+                const d = direction(sens.baseline.effects[k]);
+                const what = d === 0 ? "has about no effect" : d < 0 ? "lowers dues when removed" : "raises dues when removed";
+                return (
+                  <li key={k}>
+                    <strong className="text-cream">{label}:</strong> {what}
+                    {flips.length === 0
+                      ? " under every assumption tested (robust in this model)."
+                      : `, but this changes when ${flips.map((r) => `${r.label.toLowerCase()} ${r.value}`).join("; ")} (depends on our assumptions).`}
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              className="mt-2 text-xs text-mute underline hover:text-cream"
+              onClick={() =>
+                download(
+                  "echelon-assumptions.csv",
+                  toCsv(
+                    ["assumption", "value", ...EFFECTS.map(([k]) => `remove_${k}`), "flipped"],
+                    [sens.baseline, ...sens.rows].map((r) => [
+                      r.id,
+                      r.value ?? "",
+                      ...EFFECTS.map(([k]) => r.effects[k].toFixed(4)),
+                      r.flipped.join(" "),
+                    ]),
+                  ),
+                )
+              }
+            >
+              Download (CSV)
+            </button>
+          </>
+        )}
+      </section>
     </div>
   );
 }

@@ -3,9 +3,9 @@
 
 import type { Rules } from "../economy/rules";
 import { gini, summarize, topShare, type SimSummary } from "./metrics";
-import { equalMix, runSimulation } from "./runner";
+import { populationFor, runSimulation, type PopulationKind } from "./runner";
 
-export type ManySettings = { rules: Rules; players: number; days: number; seeds: number[] };
+export type ManySettings = { rules: Rules; players: number; days: number; seeds: number[]; population?: PopulationKind };
 
 export type Band = {
   day: number;
@@ -19,7 +19,7 @@ export type Band = {
 
 export function runMany(s: ManySettings): { summary: SimSummary; band: Band[]; seeds: number[] } {
   const runs = s.seeds.map((seed) =>
-    runSimulation({ rules: s.rules, population: equalMix(s.players), days: s.days, seed }),
+    runSimulation({ rules: s.rules, population: populationFor(s.population ?? "fixed", s.players), days: s.days, seed }),
   );
   const band: Band[] = runs[0].days.map((_, i) => {
     const g = runs.map((r) => gini(r.days[i].scores));

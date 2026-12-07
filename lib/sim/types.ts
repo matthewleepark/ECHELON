@@ -23,7 +23,19 @@ export type StrategyKind =
   | "lateRiser"
   | "quitter"
   | "unlockHunter"
-  | "random";
+  | "random"
+  | "climber"
+  | "nudgeable";
 
-// `p` is the chance of missing a cycle (forgetful, quitter).
-export type StrategySpec = { kind: StrategyKind; p?: number };
+// Which of the Game's pressure tactics a "nudgeable" player is exposed to.
+export type Tactics = { countdown: boolean; streakWarning: boolean; almostThere: boolean };
+
+// `p` is the chance of missing a cycle (forgetful, quitter, nudgeable).
+// How strongly a "nudgeable" player reacts. These numbers are modeling assumptions.
+export type Response = {
+  countdownFactor: number; // the countdown multiplies its chance of missing by this
+  warningSave: number; // chance a last-day streak warning makes it pay
+  nudgeLimit: number; // the almost-there nudge works if the next tier costs at most this many minimums
+};
+
+export type StrategySpec = { kind: StrategyKind; p?: number; tactics?: Tactics; response?: Response };

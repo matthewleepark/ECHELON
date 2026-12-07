@@ -3,8 +3,8 @@ import { DuesError, newAccount, payDues, resolveMissedCycle } from "../economy/d
 import type { Rules } from "../economy/rules";
 import { statusScore, TIERS, tierIndex } from "../economy/tiers";
 import { createRng, deriveSeed } from "./rng";
-import { makeStrategy, strategyLabel } from "./strategies";
-import type { Action, Rng, SimAccount, Strategy, StrategySpec } from "./types";
+import { ALL_TACTICS, makeStrategy, strategyLabel } from "./strategies";
+import type { Action, Rng, SimAccount, Strategy, StrategySpec, Response } from "./types";
 
 export type PopulationGroup = { spec: StrategySpec; count: number };
 
@@ -51,12 +51,37 @@ export const DEFAULT_MIX: StrategySpec[] = [
 ];
 const MIX_WEIGHTS = [2, 2, 1, 1, 2, 2, 2, 2];
 
-export function equalMix(total: number): PopulationGroup[] {
-  const sum = MIX_WEIGHTS.reduce((a, b) => a + b, 0);
-  const counts = MIX_WEIGHTS.map((w) => Math.floor((total * w) / sum));
+function weightedMix(total: number, specs: StrategySpec[], weights: number[]): PopulationGroup[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const counts = weights.map((w) => Math.floor((total * w) / sum));
   let left = total - counts.reduce((a, b) => a + b, 0);
   for (let i = 0; left > 0; i = (i + 1) % counts.length, left--) counts[i]++;
-  return DEFAULT_MIX.map((spec, i) => ({ spec, count: counts[i] }));
+  return specs.map((spec, i) => ({ spec, count: counts[i] }));
+}
+
+// The pre-registered population (docs/PREREG.md). Do not change.
+export function equalMix(total: number): PopulationGroup[] {
+  return weightedMix(total, DEFAULT_MIX, MIX_WEIGHTS);
+}
+
+// Exploratory population: the 7 strategies plus two that react to the rules and tactics.
+// Not part of the pre-registration.
+export const RESPONSIVE_MIX: StrategySpec[] = [
+  ...DEFAULT_MIX,
+  { kind: "climber" },
+  { kind: "nudgeable", p: 0.25, tactics: ALL_TACTICS },
+];
+const RESPONSIVE_WEIGHTS = [...MIX_WEIGHTS, 2, 2];
+
+export function responsiveMix(total: number, tactics = ALL_TACTICS, response?: Response): PopulationGroup[] {
+  const specs = RESPONSIVE_MIX.map((s) => (s.kind === "nudgeable" ? { ...s, tactics, ...(response ? { response } : {}) } : s));
+  return weightedMix(total, specs, RESPONSIVE_WEIGHTS);
+}
+
+export type PopulationKind = "fixed" | "responsive";
+
+export function populationFor(kind: PopulationKind, total: number): PopulationGroup[] {
+  return kind === "responsive" ? responsiveMix(total) : equalMix(total);
 }
 
 // Each day, for every member in id order:

@@ -20,7 +20,9 @@ import { DEFAULT_RULES, withRules, type Rules } from "@/lib/economy/rules";
 import { TIERS } from "@/lib/economy/tiers";
 import type { SimSummary } from "@/lib/sim/metrics";
 import type { Band } from "@/lib/sim/many";
-import { DEFAULT_MIX } from "@/lib/sim/runner";
+import { DEFAULT_MIX, RESPONSIVE_MIX } from "@/lib/sim/runner";
+import { toCsv } from "@/lib/sim/csv";
+import { compareFinal, diffParams } from "@/lib/sim/compare";
 import { useSimWorker } from "./useSimWorker";
 import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
 
@@ -28,8 +30,23 @@ import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
 // strategies use the 8-hue categorical order; tiers use a 5-step ordinal blue ramp.
 const SERIES = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
 const TIER_RAMP = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"];
-const STRATEGIES = DEFAULT_MIX.map(strategyLabel);
-const strategyColor = (name: string) => SERIES[STRATEGIES.indexOf(name) % SERIES.length];
+// pop 0 = the pre-registered fixed mix; pop 1 adds two strategies that respond to the rules.
+const strategiesFor = (pop: number) => (pop === 1 ? RESPONSIVE_MIX : DEFAULT_MIX).map(strategyLabel);
+// The survival chart has at most 8 hues. With 10 responsive strategies, the two that never miss
+// (they sit on the 100% line) are left out of the chart; they stay in the table.
+const NEVER_MISS = ["minimumPayer", "maxPayer"];
+const chartStrategies = (pop: number) =>
+  pop === 1 ? strategiesFor(1).filter((s) => !NEVER_MISS.includes(s)) : strategiesFor(0);
+const colorIn = (list: string[], name: string) => SERIES[list.indexOf(name)] ?? "#a89a87";
+
+function download(name: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const AXIS = { stroke: "#3a2f27", tick: { fill: "#a89a87", fontSize: 12 } };
 const GRID = <CartesianGrid stroke="#3a2f27" strokeDasharray="2 4" vertical={false} />;
@@ -53,6 +70,7 @@ type Params = {
   halve: number;
   freezes: number;
   cap: number;
+  pop: number; // 0 = fixed strategies (pre-registered), 1 = responsive population
 };
 
 // Short URL keys, so a run can be shared: /lab?mult=0&seed=3
@@ -67,6 +85,7 @@ const URL_KEYS: Record<keyof Params, string> = {
   halve: "halve",
   freezes: "freezes",
   cap: "cap",
+  pop: "pop",
 };
 
 const LIMITS: Record<keyof Params, [number, number]> = {
@@ -80,6 +99,7 @@ const LIMITS: Record<keyof Params, [number, number]> = {
   halve: [0, 1],
   freezes: [0, 10],
   cap: [0, 1000],
+  pop: [0, 1],
 };
 
 function paramsFromUrl(): Params {
@@ -119,6 +139,7 @@ const DEFAULTS: Params = {
   halve: 0,
   freezes: 0,
   cap: 0,
+  pop: 0,
 };
 
 const FAIRER: Partial<Params> = { halve: 1, freezes: 1, cap: 60 };
@@ -202,6 +223,95 @@ function ChartCard({
   );
 }
 
+const PARAM_LABEL: Record<keyof Params, string> = {
+  multiplier: "Streak multiplier",
+  cycleDays: "Days per dues cycle",
+  minDues: "Minimum dues",
+  players: "Players",
+  days: "Days",
+  seed: "Seed",
+  seeds: "Seeds",
+  halve: "Halve instead of wipe",
+  freezes: "Streak freezes",
+  cap: "Dues cap",
+  pop: "Responsive population",
+};
+
+function Compare({
+  a,
+  b,
+}: {
+  a: { params: Params; band: Band[]; final: SimSummary["final"] };
+  b: { params: Params; band: Band[]; final: SimSummary["final"] };
+}) {
+  const diffs = diffParams(a.params, b.params);
+  const rows = compareFinal(a.final, b.final, a.params, b.params);
+  const days = Math.max(a.band.length, b.band.length);
+  const lines = Array.from({ length: days }, (_, i) => ({ day: i + 1, A: a.band[i]?.gini, B: b.band[i]?.gini }));
+  const fmt = (id: string, v: number) =>
+    id === "top10" ? pct(v) : id === "gini" ? v.toFixed(3) : id === "sovereigns" ? String(v) : v.toFixed(2);
+  return (
+    <section className="panel" aria-label="Compare run A with this run">
+      <h2 className="font-display text-2xl font-semibold">Run A vs. this run (B)</h2>
+      <p className="mt-1 text-sm text-mute">
+        {diffs.length === 0
+          ? "Same settings as A. Change something and press Run to compare."
+          : "What changed: " +
+            diffs.map((d) => `${PARAM_LABEL[d.key]} ${d.a} → ${d.b}`).join(", ") +
+            (diffs.some((d) => d.key === "seed" || d.key === "seeds")
+              ? ". The seed changed too, so part of the difference is chance."
+              : ".")}
+      </p>
+      <div className="mt-4 grid gap-6 lg:grid-cols-2">
+        <div className="h-56">
+          <ResponsiveContainer>
+            <LineChart data={lines} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+              {GRID}
+              <XAxis dataKey="day" {...AXIS} />
+              <YAxis domain={[0, 1]} {...AXIS} />
+              <Tooltip {...TOOLTIP} formatter={(v) => Number(v).toFixed(3)} labelFormatter={(d) => `Day ${d}`} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line dataKey="A" name="Gini, run A" stroke={SERIES[0]} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              <Line dataKey="B" name="Gini, this run" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <table className="w-full self-start text-xs tabular-nums">
+          <thead className="text-left text-mute">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Metric</th>
+              <th className="py-1 pr-3 font-normal">A</th>
+              <th className="py-1 pr-3 font-normal">B</th>
+              <th className="py-1 font-normal">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const fairer = r.better && r.delta !== 0 ? (r.better === "lower") === r.delta < 0 : null;
+              return (
+                <tr key={r.id} className="border-t border-line/50">
+                  <td className="py-1.5 pr-3">{r.label}</td>
+                  <td className="py-1.5 pr-3">{fmt(r.id, r.a)}</td>
+                  <td className="py-1.5 pr-3">{fmt(r.id, r.b)}</td>
+                  <td className="py-1.5">
+                    {r.delta > 0 ? "+" : ""}
+                    {r.id === "top10" ? `${(r.delta * 100).toFixed(1)} pts` : fmt(r.id, r.delta)}
+                    {fairer !== null && <span className="text-mute"> ({fairer ? "fairer" : "less fair"})</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[0.7rem] text-mute">
+        &quot;Fairer&quot; only marks Gini and top-10% share. A streak counts as cut whether it is wiped or halved, so
+        gentler rules can show more cuts.
+      </p>
+    </section>
+  );
+}
+
 function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <table className="w-full text-xs tabular-nums">
@@ -242,6 +352,8 @@ export function LabClient() {
   const [running, setRunning] = useState(false);
   const [explanation, setExplanation] = useState<{ text: string; source: "ai" | "fallback" } | "loading" | null>(null);
   const [copied, setCopied] = useState(false);
+  type Pinned = { params: Params; band: Band[]; final: SimSummary["final"] };
+  const [pinned, setPinned] = useState<Pinned | null>(null);
 
   function run(p: Params = params) {
     setRunning(true);
@@ -251,7 +363,7 @@ export function LabClient() {
     const t0 = performance.now();
     const seeds = Array.from({ length: Math.round(p.seeds) }, (_, i) => (p.seed + i) >>> 0);
     sim
-      .many({ rules: rulesFor(p), players: p.players, days: p.days, seeds })
+      .many({ rules: rulesFor(p), players: p.players, days: p.days, seeds, population: p.pop === 1 ? "responsive" : "fixed" })
       .then((r) => {
         if (ticket !== latest.current) return; // a newer run started
         setRan({ params: p, summary: r.summary, band: r.band, ms: Math.round(performance.now() - t0) });
@@ -259,6 +371,18 @@ export function LabClient() {
       .finally(() => {
         if (ticket === latest.current) setRunning(false);
       });
+  }
+
+  function downloadCsv() {
+    if (!ran) return;
+    const s = ran.summary;
+    const rows = ran.band.map((b, i) => [
+      b.day,
+      b.gini.toFixed(4),
+      b.top10.toFixed(4),
+      ...TIERS.map((_, j) => s.tiers[i]?.[j] ?? 0),
+    ]);
+    download(`echelon-lab-seed${ran.params.seed}.csv`, toCsv(["day", "gini", "top10_share", ...TIERS], rows));
   }
 
   useEffect(() => {
@@ -287,7 +411,7 @@ export function LabClient() {
       top10: s.final.top10,
       sovereigns: s.final.tiers[4],
       resets: s.final.resets,
-      sovereignDay: Object.fromEntries(STRATEGIES.map((name) => [name, s.sovereign[name]?.median ?? null])),
+      sovereignDay: Object.fromEntries(strategiesFor(ran.params.pop).map((name) => [name, s.sovereign[name]?.median ?? null])),
     };
     setExplanation("loading");
     try {
@@ -332,6 +456,7 @@ export function LabClient() {
       day: i + 1,
       ...Object.fromEntries(TIERS.map((t, j) => [t, counts[j]])),
     }));
+    const STRATEGIES = strategiesFor(ran.params.pop);
     const survival = s.gini.map((_, i) => ({
       day: i + 1,
       ...Object.fromEntries(STRATEGIES.map((name) => [name, s.survival[name]?.[i] ?? 0])),
@@ -414,6 +539,15 @@ export function LabClient() {
             hint="Largest payment allowed per cycle"
           />
         </div>
+        <div className="mt-4 max-w-md">
+          <label htmlFor="population" className="mb-1 block text-xs text-mute">
+            Population
+          </label>
+          <select id="population" className="field" value={params.pop} onChange={(e) => set("pop")(Number(e.target.value))}>
+            <option value={0}>Fixed strategies (pre-registered)</option>
+            <option value={1}>Responsive: adds a climber and a nudgeable player (exploratory)</option>
+          </select>
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button className="btn-gold" onClick={() => run()} disabled={running}>
             {running ? "Running…" : "Run simulation"}
@@ -446,11 +580,26 @@ export function LabClient() {
           <button className="text-xs text-mute underline hover:text-cream" onClick={copyLink}>
             {copied ? "Link copied" : "Copy link to this run"}
           </button>
+          {ran && (
+            <button
+              className="text-xs text-mute underline hover:text-cream"
+              onClick={() => setPinned(pinned ? null : { params: ran.params, band: ran.band, final: ran.summary.final })}
+            >
+              {pinned ? "Unpin run A" : "Pin this run as A (to compare)"}
+            </button>
+          )}
+          {ran && (
+            <button className="text-xs text-mute underline hover:text-cream" onClick={downloadCsv}>
+              Download data (CSV)
+            </button>
+          )}
           {changed && <span className="text-xs text-gold">Settings changed: press Run to update the charts.</span>}
         </div>
         <p className="mt-3 text-xs text-mute">
-          Population: an equal mix of 7 rule-based strategies (forgetful is split between p = 0.1 and p = 0.25). Every
-          simulated player checks in daily. Same seed, same result. Runs entirely in your browser.
+          {params.pop === 1
+            ? "Population: the fixed mix plus a climber (pays just enough for the next tier) and a nudgeable player (responds to the countdown, streak warning and almost-there nudges). Their responses are modeled assumptions, not measured behavior. Exploratory, not pre-registered."
+            : "Population: an equal mix of 7 rule-based strategies (forgetful is split between p = 0.1 and p = 0.25). Fixed bots don't respond to incentives, so dues only move through quitters and the cap."}{" "}
+          Every simulated player checks in daily. Same seed, same result. Runs entirely in your browser.
         </p>
       </section>
 
@@ -470,6 +619,7 @@ export function LabClient() {
               </div>
             ))}
           </section>
+          {pinned && <Compare a={pinned} b={{ params: ran.params, band: ran.band, final: ran.summary.final }} />}
           <section className="panel">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="eyebrow">In plain words</h2>
@@ -589,13 +739,13 @@ export function LabClient() {
 
             <ChartCard
               title="How fast do streaks die?"
-              subtitle="Share of each strategy's players who have never lost a streak, by day. Strategies that never miss sit together on the 100% line."
+              subtitle={"Share of each strategy's players who have never lost a streak, by day. Strategies that never miss sit together on the 100% line." + (ran.params.pop === 1 ? " With the responsive population, minimumPayer and maxPayer (always 100%) are in the table only." : "")}
               table={
                 <Table
-                  head={["Day", ...STRATEGIES]}
+                  head={["Day", ...strategiesFor(ran.params.pop)]}
                   rows={sampleDays(data.survival).map((r) => [
                     r.day,
-                    ...STRATEGIES.map((s) => pct((r as unknown as Record<string, number>)[s])),
+                    ...strategiesFor(ran.params.pop).map((s) => pct((r as unknown as Record<string, number>)[s])),
                   ])}
                 />
               }
@@ -607,11 +757,11 @@ export function LabClient() {
                   <YAxis domain={[0, 1]} tickFormatter={pct} {...AXIS} />
                   <Tooltip {...TOOLTIP} formatter={(v) => pct(Number(v))} labelFormatter={(d) => `Day ${d}`} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {STRATEGIES.map((s) => (
+                  {chartStrategies(ran.params.pop).map((s) => (
                     <Line
                       key={s}
                       dataKey={s}
-                      stroke={strategyColor(s)}
+                      stroke={colorIn(chartStrategies(ran.params.pop), s)}
                       strokeWidth={2}
                       dot={false}
                       isAnimationActive={false}
@@ -677,13 +827,13 @@ export function LabClient() {
                 Every simulated player follows one fixed rule. No language model plays.
               </p>
               <ul className="mt-4 space-y-2 text-sm">
-                {DEFAULT_MIX.map((spec) => {
+                {RESPONSIVE_MIX.map((spec) => {
                   const name = strategyLabel(spec);
                   return (
                     <li key={name} className="flex gap-3">
                       <span
                         className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ background: strategyColor(name) }}
+                        style={{ background: colorIn(strategiesFor(1), name) }}
                         aria-hidden="true"
                       />
                       <span>
