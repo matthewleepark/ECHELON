@@ -4,6 +4,7 @@ const LINKS = [
   { href: "/game", label: "Game" },
   { href: "/quiz", label: "Quiz" },
   { href: "/lab", label: "Lab" },
+  { href: "/explore", label: "Explore" },
   { href: "/findings", label: "Findings" },
 ];
 
