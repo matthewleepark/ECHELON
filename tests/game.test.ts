@@ -187,3 +187,28 @@ describe("debrief extras", () => {
     expect(minimum.rank).toBeLessThanOrEqual(26);
   });
 });
+
+describe("game rule variants", () => {
+  it("defaults to the standard rules", () => {
+    expect(newGame(SEED).variant).toBe("standard");
+  });
+
+  it("no-multiplier: score is just dues paid", () => {
+    let g = newGame(SEED, "no-multiplier");
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    expect(debrief(g).whatIf.find((w) => w.strategy === "minimumPayer")!.score).toBe(200);
+  });
+
+  it("fairer: a streak freeze covers the first miss, and dues are capped at 60", () => {
+    let g = newGame(SEED, "fairer");
+    expect(pay(g, 61).error).toMatch(/Maximum/);
+    g = pay(g, 60); // streak 1, next window days 4-6
+    for (let d = 0; d < 6; d++) g = nextDay(g); // day 7: missed, freeze used
+    expect(g.player.streak).toBe(1);
+    expect(g.pressures.some((p) => p.patternId === "reset_shame")).toBe(false);
+  });
+
+  it("the same seed with a different variant keeps the same rival names", () => {
+    expect(newGame(SEED, "fairer").rivals.map((r) => r.name)).toEqual(newGame(SEED).rivals.map((r) => r.name));
+  });
+});

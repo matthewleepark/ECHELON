@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { PATTERN_IDS, PATTERNS } from "@/content/patterns";
 import { debrief } from "@/lib/game/debrief";
-import type { GameState } from "@/lib/game/game";
+import { GAME_VARIANTS, type GameState, type GameVariant } from "@/lib/game/game";
 import { TierBadge } from "../TierBadge";
 
 // End-of-game debrief. Computed in the browser; nothing about the run is sent anywhere.
@@ -14,7 +14,7 @@ export function Debrief({
 }: {
   state: GameState;
   onRestart: () => void;
-  onReplay: () => void;
+  onReplay: (variant?: GameVariant) => void;
 }) {
   const d = useMemo(() => debrief(state), [state]);
   const spent = d.spentOnDues + d.spentOnUnlocks;
@@ -23,7 +23,9 @@ export function Debrief({
   return (
     <div className="space-y-8">
       <section className="text-center">
-        <p className="eyebrow">Debrief · 30 days</p>
+        <p className="eyebrow">
+          Debrief · 30 days · {GAME_VARIANTS[state.variant ?? "standard"].label} rules
+        </p>
         <h1 className="mt-3 font-display text-5xl font-semibold">
           The club pressured you {d.totalPressures} times.
         </h1>
@@ -186,7 +188,16 @@ export function Debrief({
           <button className="btn-gold" onClick={onRestart}>
             Play a new game
           </button>
-          <button className="btn-ghost" onClick={onReplay}>
+          {(state.variant ?? "standard") === "standard" ? (
+            <button className="btn-ghost" onClick={() => onReplay("fairer")}>
+              Replay these rivals in a fairer club
+            </button>
+          ) : (
+            <button className="btn-ghost" onClick={() => onReplay("standard")}>
+              Replay with the standard rules
+            </button>
+          )}
+          <button className="btn-ghost" onClick={() => onReplay()}>
             Replay these same rivals
           </button>
           <a href="/quiz" className="btn-ghost">

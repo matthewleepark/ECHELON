@@ -3,14 +3,14 @@
 import { PATTERN_IDS, type PatternId } from "@/content/patterns";
 import { applyCredits, InsufficientCredits } from "../economy/credits";
 import { DuesError, newAccount, payDues, resolveMissedCycle } from "../economy/dues";
-import { DEFAULT_RULES } from "../economy/rules";
+import type { Rules } from "../economy/rules";
 import type { Tier } from "../economy/tiers";
 import { createRng, deriveSeed } from "../sim/rng";
 import type { SimAccount, StrategySpec } from "../sim/types";
 import { median } from "../sim/metrics";
 import { DEFAULT_MIX, runSimulation } from "../sim/runner";
 import { makeStrategy, STRATEGY_INFO, strategyLabel } from "../sim/strategies";
-import { GAME_DAYS, leaderboard, scoreOf, type GameState } from "./game";
+import { GAME_DAYS, leaderboard, rulesOf, scoreOf, type GameState } from "./game";
 
 export type StrategyComparison = { strategy: string; description: string; medianScore: number; spent: number };
 
@@ -57,26 +57,27 @@ export function reactions(state: GameState): Reaction[] {
 const WHAT_IF_RULES: StrategySpec[] = [{ kind: "minimumPayer" }, { kind: "lateRiser" }, { kind: "maxPayer" }];
 
 export function whatIf(state: GameState): WhatIf[] {
-  const rivalScores = state.rivals.map((r) => scoreOf(r.account));
+  const rules = rulesOf(state); // the run's own rules
+  const rivalScores = state.rivals.map((r) => scoreOf(r.account, rules));
   return WHAT_IF_RULES.map((spec) => {
-    const strategy = makeStrategy(spec, DEFAULT_RULES);
-    let a: SimAccount = { ...newAccount(0, DEFAULT_RULES), resets: 0 };
+    const strategy = makeStrategy(spec, rules);
+    let a: SimAccount = { ...newAccount(0, rules), resets: 0 };
     let spent = 0;
     for (let day = 1; day <= GAME_DAYS; day++) {
       const before = a;
-      a = { ...resolveMissedCycle(a, day, DEFAULT_RULES), resets: before.resets };
-      a = { ...a, credits: applyCredits(a.credits, DEFAULT_RULES.checkinReward) };
+      a = { ...resolveMissedCycle(a, day, rules), resets: before.resets };
+      a = { ...a, credits: applyCredits(a.credits, rules.checkinReward) };
       const action = strategy(a, day, createRng(deriveSeed(state.seed, 9999, day)));
       try {
         if (action.kind === "pay") {
-          a = { ...payDues(a, action.amount, day, DEFAULT_RULES), resets: a.resets };
+          a = { ...payDues(a, action.amount, day, rules), resets: a.resets };
           spent += action.amount;
         }
       } catch (e) {
         if (!(e instanceof DuesError || e instanceof InsufficientCredits)) throw e;
       }
     }
-    const score = scoreOf(a);
+    const score = scoreOf(a, rules);
     return {
       strategy: strategyLabel(spec),
       score,
@@ -88,10 +89,10 @@ export function whatIf(state: GameState): WhatIf[] {
 }
 
 // How each Lab strategy does over the same 30 days and default rules (10 simulated players each).
-export function strategyBaseline(seed: number): StrategyComparison[] {
+export function strategyBaseline(seed: number, rules: Rules): StrategyComparison[] {
   const per = 10;
   const result = runSimulation({
-    rules: DEFAULT_RULES,
+    rules,
     population: DEFAULT_MIX.map((spec) => ({ spec, count: per })),
     days: GAME_DAYS,
     seed,
@@ -114,8 +115,8 @@ export function debrief(state: GameState): Debrief {
   const counts = Object.fromEntries(PATTERN_IDS.map((id) => [id, 0])) as Record<PatternId, number>;
   for (const p of state.pressures) counts[p.patternId]++;
   const board = leaderboard(state);
-  const score = scoreOf(state.player);
-  const comparison = strategyBaseline(state.seed);
+  const score = scoreOf(state.player, rulesOf(state));
+  const comparison = strategyBaseline(state.seed, rulesOf(state));
   const closest = comparison.reduce((best, c) =>
     Math.abs(c.medianScore - score) < Math.abs(best.medianScore - score) ? c : best,
   );
