@@ -12,6 +12,28 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-06 (later) — Claude Code session (for Matthew Park)
+**Did:**
+- **Design explorer (`/explore`):** `lib/sim/sweep.ts` defines 24 designs (multiplier 0/0.1/0.25/0.5/0.75/1 × wipe, halve, freeze, or halve+freeze+cap 60). It scores each by mean Gini (with the seed range), top-10% share, dues per player per day, and share of live streaks at the end, then finds the Pareto front. A scatter plot with a table links each design into the Lab.
+- **Web Worker** (`lib/sim/worker.ts`, `components/lab/useSimWorker.ts`): the Lab and the explorer simulate off the main thread, falling back to the page if workers aren't available. A full sweep (72 simulations) takes about 1.5 s.
+- **Multi-seed bands** (`lib/sim/many.ts`): the Lab's new "Seeds to average" setting shows mean lines with min–max bands. The subtitle states the day-90 range, because at 1,000 players it's only about ±0.001.
+- **Game rule variants:** `GAME_VARIANTS` (standard, no-multiplier, fairer) via `newGame(seed, variant)`, `/game?rules=…`, a picker in the sidebar, and "Replay these rivals in a fairer club" in the debrief. The dues form and score formula follow the variant. Standard stays the default.
+
+**Checked:**
+- `npm run lint` clean, `npm test` 134 passing, `npm run build` passes.
+- Headless Edge: the explorer sweep completed with a finding, Lab bands rendered, and `/game?seed=7&rules=fairer` showed the 60 cap and switched variants.
+- Earlier checks (seed replay, quiz, Lab URL) still pass, with no console errors.
+
+**Finding (simulation only):** the Game's rules end at Gini 0.44 and 7.03 dues per player per day. "Multiplier 0, halve + 1 freeze + cap 60" ends at Gini 0.30 and 7.25.
+
+**Caveat:** simulated players don't respond to incentives, so dues only change through quitters (a freeze prevents some resets) and the cap. The explorer page says this.
+
+**Next:** Decide whether the explorer finding goes in the demo or Findings. It isn't pre-registered, so label it exploratory.
+
+**Open questions:** Should strategies respond to the rules (for example, pay more when the multiplier is higher) in a future version? That would make the revenue axis meaningful.
+
+---
+
 ## 2026-12-06 — Claude Code session (for Matthew Park)
 **Did:**
 - **Fairer club rules (shared economy file):** added `resetMode` ("wipe" or "halve"), `streakFreezes`, and `maxDues` to `Rules`. The defaults keep the Game's rules exactly as before.
