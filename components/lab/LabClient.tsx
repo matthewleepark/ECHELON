@@ -22,6 +22,7 @@ import type { SimSummary } from "@/lib/sim/metrics";
 import type { Band } from "@/lib/sim/many";
 import { DEFAULT_MIX, RESPONSIVE_MIX } from "@/lib/sim/runner";
 import { toCsv } from "@/lib/sim/csv";
+import { compareFinal, diffParams } from "@/lib/sim/compare";
 import { useSimWorker } from "./useSimWorker";
 import { STRATEGY_INFO, strategyLabel } from "@/lib/sim/strategies";
 
@@ -222,6 +223,95 @@ function ChartCard({
   );
 }
 
+const PARAM_LABEL: Record<keyof Params, string> = {
+  multiplier: "Streak multiplier",
+  cycleDays: "Days per dues cycle",
+  minDues: "Minimum dues",
+  players: "Players",
+  days: "Days",
+  seed: "Seed",
+  seeds: "Seeds",
+  halve: "Halve instead of wipe",
+  freezes: "Streak freezes",
+  cap: "Dues cap",
+  pop: "Responsive population",
+};
+
+function Compare({
+  a,
+  b,
+}: {
+  a: { params: Params; band: Band[]; final: SimSummary["final"] };
+  b: { params: Params; band: Band[]; final: SimSummary["final"] };
+}) {
+  const diffs = diffParams(a.params, b.params);
+  const rows = compareFinal(a.final, b.final, a.params, b.params);
+  const days = Math.max(a.band.length, b.band.length);
+  const lines = Array.from({ length: days }, (_, i) => ({ day: i + 1, A: a.band[i]?.gini, B: b.band[i]?.gini }));
+  const fmt = (id: string, v: number) =>
+    id === "top10" ? pct(v) : id === "gini" ? v.toFixed(3) : id === "sovereigns" ? String(v) : v.toFixed(2);
+  return (
+    <section className="panel" aria-label="Compare run A with this run">
+      <h2 className="font-display text-2xl font-semibold">Run A vs. this run (B)</h2>
+      <p className="mt-1 text-sm text-mute">
+        {diffs.length === 0
+          ? "Same settings as A. Change something and press Run to compare."
+          : "What changed: " +
+            diffs.map((d) => `${PARAM_LABEL[d.key]} ${d.a} → ${d.b}`).join(", ") +
+            (diffs.some((d) => d.key === "seed" || d.key === "seeds")
+              ? ". The seed changed too, so part of the difference is chance."
+              : ".")}
+      </p>
+      <div className="mt-4 grid gap-6 lg:grid-cols-2">
+        <div className="h-56">
+          <ResponsiveContainer>
+            <LineChart data={lines} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+              {GRID}
+              <XAxis dataKey="day" {...AXIS} />
+              <YAxis domain={[0, 1]} {...AXIS} />
+              <Tooltip {...TOOLTIP} formatter={(v) => Number(v).toFixed(3)} labelFormatter={(d) => `Day ${d}`} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Line dataKey="A" name="Gini, run A" stroke={SERIES[0]} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              <Line dataKey="B" name="Gini, this run" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+        <table className="w-full self-start text-xs tabular-nums">
+          <thead className="text-left text-mute">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Metric</th>
+              <th className="py-1 pr-3 font-normal">A</th>
+              <th className="py-1 pr-3 font-normal">B</th>
+              <th className="py-1 font-normal">Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const fairer = r.better && r.delta !== 0 ? (r.better === "lower") === r.delta < 0 : null;
+              return (
+                <tr key={r.id} className="border-t border-line/50">
+                  <td className="py-1.5 pr-3">{r.label}</td>
+                  <td className="py-1.5 pr-3">{fmt(r.id, r.a)}</td>
+                  <td className="py-1.5 pr-3">{fmt(r.id, r.b)}</td>
+                  <td className="py-1.5">
+                    {r.delta > 0 ? "+" : ""}
+                    {r.id === "top10" ? `${(r.delta * 100).toFixed(1)} pts` : fmt(r.id, r.delta)}
+                    {fairer !== null && <span className="text-mute"> ({fairer ? "fairer" : "less fair"})</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[0.7rem] text-mute">
+        &quot;Fairer&quot; only marks Gini and top-10% share. A streak counts as cut whether it is wiped or halved, so
+        gentler rules can show more cuts.
+      </p>
+    </section>
+  );
+}
+
 function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
   return (
     <table className="w-full text-xs tabular-nums">
@@ -262,6 +352,8 @@ export function LabClient() {
   const [running, setRunning] = useState(false);
   const [explanation, setExplanation] = useState<{ text: string; source: "ai" | "fallback" } | "loading" | null>(null);
   const [copied, setCopied] = useState(false);
+  type Pinned = { params: Params; band: Band[]; final: SimSummary["final"] };
+  const [pinned, setPinned] = useState<Pinned | null>(null);
 
   function run(p: Params = params) {
     setRunning(true);
@@ -489,6 +581,14 @@ export function LabClient() {
             {copied ? "Link copied" : "Copy link to this run"}
           </button>
           {ran && (
+            <button
+              className="text-xs text-mute underline hover:text-cream"
+              onClick={() => setPinned(pinned ? null : { params: ran.params, band: ran.band, final: ran.summary.final })}
+            >
+              {pinned ? "Unpin run A" : "Pin this run as A (to compare)"}
+            </button>
+          )}
+          {ran && (
             <button className="text-xs text-mute underline hover:text-cream" onClick={downloadCsv}>
               Download data (CSV)
             </button>
@@ -519,6 +619,7 @@ export function LabClient() {
               </div>
             ))}
           </section>
+          {pinned && <Compare a={pinned} b={{ params: ran.params, band: ran.band, final: ran.summary.final }} />}
           <section className="panel">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="eyebrow">In plain words</h2>

@@ -12,6 +12,14 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-06 (late night) — Claude Code session (for Matthew Park)
+**Did:** Added an A/B compare to the Lab.
+- "Pin this run as A", change settings, run again: overlaid Gini lines (A dashed), a table of headline metrics with the change, and a list of which settings changed (warns when the seed changed, since part of the difference is chance).
+- `SimSummary.final` now includes total `dues`. `lib/sim/compare.ts` has `compareFinal` and `diffParams` (tested).
+- Only Gini and top-10% share are marked "fairer"/"less fair". Streak cuts get no judgment: a halved streak still counts as a cut, so the fairer club shows more cuts (1.28 vs 1.14 per player) while being more equal (Gini 0.355 vs 0.440).
+**Tested:** 157 tests; lint and build pass; headless Edge check, no page errors.
+**Next:** PREREG predictions are still owed by the team.
+
 ## 2026-12-06 (night) — Claude Code session (for Matthew Park)
 **Did:** Added an assumption (sensitivity) test for the tactic results.
 - The nudgeable player's reaction rates are now parameters (`Response`: countdownFactor 0.5, warningSave 0.8, nudgeLimit 3 by default; old behavior unchanged).

@@ -108,6 +108,7 @@ export function summarize(result: SimResult) {
       top10: last ? topShare(last.scores, 0.1) : 0,
       tiers: last ? tierCounts(last.tiers) : Array(TIERS.length).fill(0),
       resets: result.resets.length,
+      dues: result.spentOnDues.reduce((a, b) => a + b, 0), // total credits paid in dues
     },
   };
 }
