@@ -27,7 +27,7 @@ import { TierBadge } from "../TierBadge";
 import { Debrief } from "./Debrief";
 
 // "Resume game" is kept only in this browser's localStorage. Nothing is sent anywhere.
-const SAVE_KEY = "echelon-game-v2";
+const SAVE_KEY = "echelon-game-v3";
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -40,9 +40,28 @@ function loadSaved(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    return typeof s?.day === "number" && Array.isArray(s.rivals) && s.player ? s : null;
+    return typeof s?.day === "number" && Array.isArray(s.rivals) && Array.isArray(s.actions) && s.player ? s : null;
   } catch {
     return null;
+  }
+}
+
+// `/game?seed=7` always plays the same game (rivals and their choices are fixed by the seed),
+// which makes demos repeatable. The current game's seed is kept in the URL.
+function seedFromUrl(): number | null {
+  const raw = new URLSearchParams(window.location.search).get("seed");
+  if (raw === null || !/^\d{1,10}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n <= 4294967295 ? n : null;
+}
+
+function showSeedInUrl(seed: number) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("seed", String(seed));
+    window.history.replaceState(null, "", url);
+  } catch {
+    // Not important if it fails.
   }
 }
 
@@ -51,7 +70,11 @@ export function GameClient() {
   const [viewing, setViewing] = useState<string | null>(null);
 
   useEffect(() => {
-    setState(loadSaved() ?? newGame(randomSeed()));
+    const wanted = seedFromUrl();
+    const saved = loadSaved();
+    const game = saved && (wanted === null || saved.seed === wanted) ? saved : newGame(wanted ?? randomSeed());
+    showSeedInUrl(game.seed);
+    setState(game);
   }, []);
 
   useEffect(() => {
@@ -65,12 +88,13 @@ export function GameClient() {
 
   if (!state) return <p className="py-20 text-center text-mute">Setting the table…</p>;
 
-  const restart = () => {
+  const restart = (seed: number = randomSeed()) => {
     setViewing(null);
-    setState(newGame(randomSeed()));
+    showSeedInUrl(seed);
+    setState(newGame(seed));
   };
 
-  if (state.finished) return <Debrief state={state} onRestart={restart} />;
+  if (state.finished) return <Debrief state={state} onRestart={() => restart()} onReplay={() => restart(state.seed)} />;
 
   const { player, day } = state;
   const ctx: GuideContext = { tier: player.tier, streak: player.streak, day };
@@ -298,9 +322,18 @@ export function GameClient() {
               Patterns seen so far: {new Set(state.pressures.map((p) => p.patternId)).size} of{" "}
               {Object.keys(PATTERNS).length}
             </p>
-            <button className="mt-3 underline hover:text-cream" onClick={restart}>
-              Start a new game
-            </button>
+            <p className="mt-3">
+              Game seed {state.seed}. Share <code className="text-cream">/game?seed={state.seed}</code> to replay these
+              exact rivals.
+            </p>
+            <div className="mt-2 flex gap-4">
+              <button className="underline hover:text-cream" onClick={() => restart(state.seed)}>
+                Restart this game
+              </button>
+              <button className="underline hover:text-cream" onClick={() => restart()}>
+                New random game
+              </button>
+            </div>
           </section>
         </aside>
       </div>

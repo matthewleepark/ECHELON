@@ -68,11 +68,11 @@ export function resetShamePressure(
   before: { streak: number; tier: Tier },
   after: { streak: number; tier: Tier },
 ): Pressure | null {
-  if (before.streak === 0 || after.streak !== 0) return null;
+  if (after.streak >= before.streak) return null;
   const drop = before.tier !== after.tier ? ` Your badge fell from ${before.tier} to ${after.tier}, and everyone on the leaderboard can see it.` : "";
   return {
     patternId: "reset_shame",
-    message: `Streak broken. Your ${before.streak}-cycle streak is back to zero.${drop}`,
+    message: `Streak broken. Your ${before.streak}-cycle streak is ${after.streak === 0 ? "back to zero" : `down to ${after.streak}`}.${drop}`,
   };
 }
 

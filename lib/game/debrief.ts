@@ -1,14 +1,26 @@
 // End-of-game debrief, computed entirely in the browser from the finished GameState.
 
 import { PATTERN_IDS, type PatternId } from "@/content/patterns";
+import { applyCredits, InsufficientCredits } from "../economy/credits";
+import { DuesError, newAccount, payDues, resolveMissedCycle } from "../economy/dues";
 import { DEFAULT_RULES } from "../economy/rules";
 import type { Tier } from "../economy/tiers";
+import { createRng, deriveSeed } from "../sim/rng";
+import type { SimAccount, StrategySpec } from "../sim/types";
 import { median } from "../sim/metrics";
 import { DEFAULT_MIX, runSimulation } from "../sim/runner";
-import { STRATEGY_INFO, strategyLabel } from "../sim/strategies";
+import { makeStrategy, STRATEGY_INFO, strategyLabel } from "../sim/strategies";
 import { GAME_DAYS, leaderboard, scoreOf, type GameState } from "./game";
 
 export type StrategyComparison = { strategy: string; description: string; medianScore: number; spent: number };
+
+// For each tactic: on how many days it fired, and on how many of those days the player
+// paid dues (or, for locked profiles, unlocked one) the same day.
+export type Reaction = { patternId: PatternId; days: number; paidSameDay: number; unlockedSameDay: number };
+
+// The same 30 days replayed with the player following one fixed rule. Rivals never react
+// to the player, so their final scores are unchanged.
+export type WhatIf = { strategy: string; score: number; tier: Tier; rank: number; spent: number };
 
 export type Debrief = {
   patternCounts: Record<PatternId, number>;
@@ -24,7 +36,56 @@ export type Debrief = {
   resets: number;
   comparison: StrategyComparison[];
   closestStrategy: string;
+  reactions: Reaction[];
+  whatIf: WhatIf[];
 };
+
+export function reactions(state: GameState): Reaction[] {
+  const payDays = new Set(state.actions.filter((a) => a.kind === "pay").map((a) => a.day));
+  const unlockDays = new Set(state.actions.filter((a) => a.kind === "unlock").map((a) => a.day));
+  return PATTERN_IDS.map((patternId) => {
+    const days = [...new Set(state.pressures.filter((p) => p.patternId === patternId).map((p) => p.day))];
+    return {
+      patternId,
+      days: days.length,
+      paidSameDay: days.filter((d) => payDays.has(d)).length,
+      unlockedSameDay: days.filter((d) => unlockDays.has(d)).length,
+    };
+  });
+}
+
+const WHAT_IF_RULES: StrategySpec[] = [{ kind: "minimumPayer" }, { kind: "lateRiser" }, { kind: "maxPayer" }];
+
+export function whatIf(state: GameState): WhatIf[] {
+  const rivalScores = state.rivals.map((r) => scoreOf(r.account));
+  return WHAT_IF_RULES.map((spec) => {
+    const strategy = makeStrategy(spec, DEFAULT_RULES);
+    let a: SimAccount = { ...newAccount(0, DEFAULT_RULES), resets: 0 };
+    let spent = 0;
+    for (let day = 1; day <= GAME_DAYS; day++) {
+      const before = a;
+      a = { ...resolveMissedCycle(a, day, DEFAULT_RULES), resets: before.resets };
+      a = { ...a, credits: applyCredits(a.credits, DEFAULT_RULES.checkinReward) };
+      const action = strategy(a, day, createRng(deriveSeed(state.seed, 9999, day)));
+      try {
+        if (action.kind === "pay") {
+          a = { ...payDues(a, action.amount, day, DEFAULT_RULES), resets: a.resets };
+          spent += action.amount;
+        }
+      } catch (e) {
+        if (!(e instanceof DuesError || e instanceof InsufficientCredits)) throw e;
+      }
+    }
+    const score = scoreOf(a);
+    return {
+      strategy: strategyLabel(spec),
+      score,
+      tier: a.tier,
+      rank: 1 + rivalScores.filter((r) => r >= score).length, // ties rank rivals first
+      spent,
+    };
+  });
+}
 
 // How each Lab strategy does over the same 30 days and default rules (10 simulated players each).
 export function strategyBaseline(seed: number): StrategyComparison[] {
@@ -72,6 +133,8 @@ export function debrief(state: GameState): Debrief {
     resets: state.player.resets,
     comparison,
     closestStrategy: closest.strategy,
+    reactions: reactions(state),
+    whatIf: whatIf(state),
   };
 }
 

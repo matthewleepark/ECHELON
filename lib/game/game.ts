@@ -40,6 +40,9 @@ export type Rival = { id: string; name: string; spec: StrategySpec; strategy: st
 
 export type PressureEvent = Pressure & { id: number; day: number; rivalId?: string };
 
+// What the player did, by day. Kept in the browser only; used by the debrief.
+export type PlayerAction = { day: number; kind: "checkin" | "pay" | "unlock"; amount: number };
+
 export type GameState = {
   seed: number;
   day: number;
@@ -49,6 +52,7 @@ export type GameState = {
   rank: number;
   pressures: PressureEvent[];
   history: { day: number; rank: number; score: number }[];
+  actions: PlayerAction[];
   error: string | null;
 };
 
@@ -173,6 +177,7 @@ export function newGame(seed: number): GameState {
     rank: RIVAL_COUNT + 1,
     pressures: [],
     history: [],
+    actions: [],
     error: null,
   };
   return startDay(start, 1);
@@ -188,6 +193,7 @@ export function checkIn(state: GameState): GameState {
       credits: applyCredits(state.player.credits, rules.checkinReward),
       checkedInDay: state.day,
     },
+    actions: [...state.actions, { day: state.day, kind: "checkin", amount: rules.checkinReward }],
   };
 }
 
@@ -199,6 +205,7 @@ export function pay(state: GameState, amount: number): GameState {
       ...state,
       error: null,
       player: { ...state.player, ...paid, spentOnDues: state.player.spentOnDues + Math.floor(amount) },
+      actions: [...state.actions, { day: state.day, kind: "pay", amount: Math.floor(amount) }],
     };
   } catch (e) {
     if (e instanceof DuesError || e instanceof InsufficientCredits) return { ...state, error: e.message };
@@ -237,6 +244,7 @@ export function unlock(state: GameState, rivalId: string): GameState {
         spentOnUnlocks: state.player.spentOnUnlocks + cost,
         unlocked: [...state.player.unlocked, rivalId],
       },
+      actions: [...state.actions, { day: state.day, kind: "unlock", amount: cost }],
     };
   } catch (e) {
     if (e instanceof InsufficientCredits) return { ...state, error: e.message };

@@ -155,3 +155,35 @@ describe("game loop", () => {
     expect(d.rank).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("debrief extras", () => {
+  it("logs player actions by day", () => {
+    const g = pay(checkIn(newGame(SEED)), 20);
+    expect(g.actions).toEqual([
+      { day: 1, kind: "checkin", amount: 10 },
+      { day: 1, kind: "pay", amount: 20 },
+    ]);
+    expect(pay(g, 20).actions).toHaveLength(2); // a rejected payment is not logged
+  });
+
+  it("counts how often the player paid on the same day a tactic fired", () => {
+    let g = newGame(SEED); // countdown fires on day 1
+    g = pay(g, 20);
+    for (let d = 0; d < 3; d++) g = nextDay(g); // day 4: new cycle opens, countdown again, no payment
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    const r = debrief(g).reactions.find((x) => x.patternId === "countdown")!;
+    expect(r.days).toBeGreaterThanOrEqual(2);
+    expect(r.paidSameDay).toBe(1);
+  });
+
+  it("what-if replays the same 30 days with a fixed rule", () => {
+    let g = newGame(SEED);
+    for (let d = 0; d < GAME_DAYS; d++) g = nextDay(g);
+    const d = debrief(g);
+    const minimum = d.whatIf.find((w) => w.strategy === "minimumPayer")!;
+    expect(minimum.score).toBe(700); // 20 x 10 cycles x (1 + 0.25 x 10)
+    expect(minimum.tier).toBe("Elite");
+    expect(minimum.rank).toBeGreaterThanOrEqual(1);
+    expect(minimum.rank).toBeLessThanOrEqual(26);
+  });
+});
