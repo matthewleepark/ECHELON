@@ -3,10 +3,10 @@
 
 import { DEFAULT_RULES, withRules, type Rules } from "../economy/rules";
 import { gini, topShare } from "./metrics";
-import { equalMix, runSimulation } from "./runner";
+import { populationFor, runSimulation, type PopulationKind } from "./runner";
 
 export type Design = { id: string; label: string; rules: Rules };
-export type SweepSettings = { players: number; days: number; seeds: number[] };
+export type SweepSettings = { players: number; days: number; seeds: number[]; population?: PopulationKind };
 type Spread = { mean: number; min: number; max: number };
 
 export type DesignPoint = {
@@ -46,7 +46,7 @@ export function evaluateDesign(design: Design, s: SweepSettings): DesignPoint {
   const dues: number[] = [];
   const active: number[] = [];
   for (const seed of s.seeds) {
-    const r = runSimulation({ rules: design.rules, population: equalMix(s.players), days: s.days, seed });
+    const r = runSimulation({ rules: design.rules, population: populationFor(s.population ?? "fixed", s.players), days: s.days, seed });
     const last = r.days.at(-1)!;
     ginis.push(gini(last.scores));
     tops.push(topShare(last.scores, 0.1));

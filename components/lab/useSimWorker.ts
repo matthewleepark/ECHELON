@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { runMany, type ManySettings } from "@/lib/sim/many";
+import type { Rules } from "@/lib/economy/rules";
+import { tacticAblation, type AblationRow } from "@/lib/sim/ablation";
+import { tacticSensitivity } from "@/lib/sim/sensitivity";
+
+export type SensitivityResult = ReturnType<typeof tacticSensitivity>;
 import { runSweep, type Design, type DesignPoint, type SweepSettings } from "@/lib/sim/sweep";
 import type { WorkerRequest, WorkerResponse } from "@/lib/sim/worker";
 
@@ -60,7 +65,13 @@ export function useSimWorker() {
           try {
             const r = req as WorkerRequest;
             resolve(
-              (r.kind === "many" ? runMany(r.settings) : runSweep(r.designs, r.settings, onProgress)) as T,
+              (r.kind === "many"
+                ? runMany(r.settings)
+                : r.kind === "sensitivity"
+                  ? tacticSensitivity(r.rules, r.settings)
+                : r.kind === "ablation"
+                  ? tacticAblation(r.rules, r.settings)
+                  : runSweep(r.designs, r.settings, onProgress)) as T,
             );
           } catch (e) {
             reject(e as Error);
@@ -81,5 +92,17 @@ export function useSimWorker() {
     [send],
   );
 
-  return { many, sweep };
+  const ablation = useCallback(
+    (rules: Rules, settings: { players: number; days: number; seeds: number[] }) =>
+      send<AblationRow[]>({ kind: "ablation", rules, settings }),
+    [send],
+  );
+
+  const sensitivity = useCallback(
+    (rules: Rules, settings: { players: number; days: number; seeds: number[] }) =>
+      send<SensitivityResult>({ kind: "sensitivity", rules, settings }),
+    [send],
+  );
+
+  return { many, sweep, ablation, sensitivity };
 }

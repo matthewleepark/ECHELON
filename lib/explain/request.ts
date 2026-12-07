@@ -1,10 +1,11 @@
 // /api/explain: plain-language summary of one Lab run, written only from computed numbers.
 // The request is numbers and fixed labels only, validated against an allowlist.
 
-import { DEFAULT_MIX } from "../sim/runner";
+import { RESPONSIVE_MIX } from "../sim/runner";
 import { strategyLabel } from "../sim/strategies";
 
-export const EXPLAIN_STRATEGIES = DEFAULT_MIX.map(strategyLabel);
+// Every strategy label the Lab can show (the responsive mix includes the pre-registered seven).
+export const EXPLAIN_STRATEGIES = RESPONSIVE_MIX.map(strategyLabel);
 
 export type ExplainRequest = {
   rules: {

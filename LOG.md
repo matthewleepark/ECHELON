@@ -12,6 +12,26 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-06 (night) — Claude Code session (for Matthew Park)
+**Did:** Added an assumption (sensitivity) test for the tactic results.
+- The nudgeable player's reaction rates are now parameters (`Response`: countdownFactor 0.5, warningSave 0.8, nudgeLimit 3 by default; old behavior unchanged).
+- `lib/sim/sensitivity.ts` moves each one to a low and a high value and reruns the tactic test. Changes under 0.5% count as about zero, so noise isn't called a flip.
+- `/explore` has a "Does this depend on our assumptions?" table, a plain-language verdict per tactic, and a CSV.
+- Result (500 players, 90 days, seeds 1–3): removing the almost-there nudge, or all tactics, lowers dues under every assumption tested. The countdown has about no effect. The streak-warning paradox (+1.8%) disappears when the nudge only works up to 2× the minimum, so it is not robust.
+**Tested:** 154 tests; lint and build pass; headless Edge check, no page errors.
+**Next:** Same as before (PREREG predictions). If responsive results go in FINDINGS, report only the robust ones as conclusions.
+
+## 2026-12-06 (evening) — Claude Code session (for Matthew Park)
+**Did:** Added a responsive population and a tactic ablation (exploratory, not pre-registered).
+- New strategies: `climber` (pays just enough to reach the next tier) and `nudgeable(p, tactics)` (reacts to the countdown, the streak warning and the almost-there nudge). Their reactions are modeled assumptions, not measured behavior.
+- `responsiveMix` / `populationFor("fixed" | "responsive")`; `equalMix` and the pre-registered mix are unchanged.
+- `lib/sim/ablation.ts`: dues with all tactics on, each one removed, and none.
+- Lab: a population select (`?pop=1`) and a "Download data (CSV)" button. Explore: a population checkbox, a sweep CSV, and a "What each tactic is worth (in the model)" section with its own CSV.
+- Result (500 players, 90 days, seeds 1–3): removing the almost-there nudge −3.0% dues; no tactics −5.2%; removing the streak warning **+1.8%** (more resets drop players to Commoner, where the nudge is cheap enough to fire). Tactics interact.
+**Tested:** 148 tests; lint and build pass; headless Edge check of /lab?pop=1 and /explore, no page errors.
+**Next:** Team still writes PREREG predictions before `npm run prereg`. Decide whether the responsive results belong in FINDINGS as exploratory.
+**Open questions:** Are the nudgeable reaction rates (halved miss chance, 80% last-day save, 3× minimum nudge limit) reasonable to state as assumptions?
+
 ## 2026-12-06 (later) — Claude Code session (for Matthew Park)
 **Did:**
 - **Design explorer (`/explore`):** `lib/sim/sweep.ts` defines 24 designs (multiplier 0/0.1/0.25/0.5/0.75/1 × wipe, halve, freeze, or halve+freeze+cap 60). It scores each by mean Gini (with the seed range), top-10% share, dues per player per day, and share of live streaks at the end, then finds the Pareto front. A scatter plot with a table links each design into the Lab.
