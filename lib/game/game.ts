@@ -85,6 +85,9 @@ export type GameState = {
   calm?: boolean;
   // The finished run this game is being compared with (set when replaying a seed).
   compareTo?: RunResult;
+  // "Spot it first": labels are revealed after the player names the tactic.
+  spot?: boolean;
+  guesses?: Record<number, PatternId | null>; // pressure id -> guess (null = "show me")
 };
 
 export type LeaderboardEntry = {
@@ -194,7 +197,7 @@ function startDay(state: GameState, day: number): GameState {
 export function newGame(
   seed: number,
   variant: GameVariant = "standard",
-  opts: { calm?: boolean; compareTo?: RunResult } = {},
+  opts: { calm?: boolean; compareTo?: RunResult; spot?: boolean } = {},
 ): GameState {
   const rules = GAME_VARIANTS[variant].rules;
   const rivals: Rival[] = Array.from({ length: RIVAL_COUNT }, (_, i) => {
@@ -220,6 +223,7 @@ export function newGame(
     actions: [],
     error: null,
     ...(opts.calm ? { calm: true } : {}),
+    ...(opts.spot && !opts.calm ? { spot: true, guesses: {} } : {}),
     ...(opts.compareTo ? { compareTo: opts.compareTo } : {}),
   };
   return startDay(start, 1);

@@ -5,6 +5,7 @@ import { PATTERN_IDS, PATTERNS } from "@/content/patterns";
 import { debrief } from "@/lib/game/debrief";
 import { GAME_VARIANTS, type GameState, type GameVariant } from "@/lib/game/game";
 import { TierBadge } from "../TierBadge";
+import { spotScore } from "@/lib/game/spot";
 import { compareRuns, runResult, type RunResult } from "@/lib/game/calm";
 
 // End-of-game debrief. Computed in the browser; nothing about the run is sent anywhere.
@@ -13,12 +14,15 @@ export function Debrief({
   onRestart,
   onReplay,
   onReplayCalm,
+  onPlaySpot,
 }: {
   state: GameState;
   onRestart: () => void;
   onReplay: (variant?: GameVariant) => void;
   onReplayCalm: (calm: boolean) => void;
+  onPlaySpot: () => void;
 }) {
+  const spot = state.spot ? spotScore(state) : null;
   const calm = state.calm === true;
   const pair = useMemo(
     () => (state.compareTo && state.compareTo.calm !== calm ? compareRuns(runResult(state), state.compareTo) : null),
@@ -42,6 +46,21 @@ export function Debrief({
           simulates.
         </p>
       </section>
+
+      {spot && (
+        <section className="panel text-center" aria-label="Spotting score">
+          <p className="eyebrow">Spot it first</p>
+          <p className="mt-2 font-display text-4xl font-semibold">
+            You named {spot.correct} of {spot.total} tactics before the label.
+          </p>
+          <p className="mt-2 text-sm text-mute">
+            {spot.total - spot.answered > 0 ? `${spot.total - spot.answered} went by without a guess. ` : ""}
+            {spot.total > 0 && spot.correct / spot.total >= 0.8
+              ? "You can see these coming. Try the quiz for real-app examples."
+              : "The tactics blend in. That's the point of them; the patterns list below shows where each one appeared."}
+          </p>
+        </section>
+      )}
 
       {pair && <TacticsCompare pair={pair} />}
 
@@ -226,6 +245,11 @@ export function Debrief({
           <button className="btn-ghost" onClick={() => onReplay()}>
             Replay these same rivals
           </button>
+          {!state.spot && (
+            <button className="btn-ghost" onClick={onPlaySpot}>
+              Play again: spot each tactic first
+            </button>
+          )}
           <a href="/quiz" className="btn-ghost">
             Spot the tactics in real apps
           </a>
