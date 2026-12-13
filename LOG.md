@@ -12,6 +12,13 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-13 (later) — Claude Code session (for Matthew Park)
+**Did:**
+- **Spot it first (Game):** `/game?spot=1`, or a button in the sidebar or debrief. Each pressure in "Today in the club" is marked "Pressure tactic (label hidden)" with three choices (seeded) plus "Show me"; the label appears right after the answer. Score in the banner and the debrief. `lib/game/spot.ts`, guesses kept in game state (browser only). The persistent labels (countdown under Dues, rank, locked profiles) stay visible, so the pressure is never unmarked.
+- **Presentation mode (`/present`):** 11 big-text slides for the class demo; arrows/space to move, N for speaker notes, F for full screen; demo slides open the live page (seed 42) in a new tab. Finding slides read `docs/results/exploratory.json`. Linked from the footer.
+**Tested:** 170 tests; lint and build pass; headless Edge check (a full spot-mode game, slides and notes), no page errors.
+**Open question:** the always-visible countdown label under Dues gives away countdown answers in spot mode. Fine for now; it keeps the "every pressure is labeled" rule.
+
 ## 2026-12-13 — Claude Code session (for Matthew Park)
 **Did:** Three additions aimed at the final submission.
 - **Replay with tactics hidden (Game):** calm mode (`/game?calm=1`, `newGame(seed, variant, { calm, compareTo })`) records no pressures and hides the countdown, nudges, rank and leaderboard; same rules and rivals. The debrief offers the replay and then shows "With tactics vs. without" (spent, score, tier, rank, resets, tactics shown). Framed as a reflection, not an experiment. `lib/game/calm.ts`.

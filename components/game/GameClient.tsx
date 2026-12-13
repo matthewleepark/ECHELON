@@ -29,6 +29,7 @@ import { PatternTag, type GuideContext } from "../PatternTag";
 import { TierBadge } from "../TierBadge";
 import { Debrief } from "./Debrief";
 import { runResult, type RunResult } from "@/lib/game/calm";
+import { guessPattern, isAnswered, spotChoices, spotScore } from "@/lib/game/spot";
 
 // "Resume game" is kept only in this browser's localStorage. Nothing is sent anywhere.
 const SAVE_KEY = "echelon-game-v3";
@@ -75,15 +76,23 @@ function calmFromUrl(): boolean {
   return new URLSearchParams(window.location.search).get("calm") === "1";
 }
 
+// `/game?spot=1` plays in "spot it first" mode.
+function spotFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get("spot") === "1";
+}
+
 function showSeedInUrl(
   seed: number,
   variant: GameVariant = "standard",
   calm = false,
+  spot = false,
 ) {
   try {
     const url = new URL(window.location.href);
     if (calm) url.searchParams.set("calm", "1");
     else url.searchParams.delete("calm");
+    if (spot) url.searchParams.set("spot", "1");
+    else url.searchParams.delete("spot");
     url.searchParams.set("seed", String(seed));
     if (variant === "standard") url.searchParams.delete("rules");
     else url.searchParams.set("rules", variant);
@@ -102,15 +111,17 @@ export function GameClient() {
     const wantedVariant = variantFromUrl() ?? "standard";
     const saved = loadSaved();
     const wantedCalm = calmFromUrl();
+    const wantedSpot = spotFromUrl() && !wantedCalm;
     const matches =
       saved &&
       (wanted === null || saved.seed === wanted) &&
       (saved.variant ?? "standard") === wantedVariant &&
-      (saved.calm === true) === wantedCalm;
+      (saved.calm === true) === wantedCalm &&
+      (saved.spot === true) === wantedSpot;
     const game = matches
       ? saved
-      : newGame(wanted ?? randomSeed(), wantedVariant, { calm: wantedCalm });
-    showSeedInUrl(game.seed, game.variant ?? "standard", game.calm === true);
+      : newGame(wanted ?? randomSeed(), wantedVariant, { calm: wantedCalm, spot: wantedSpot });
+    showSeedInUrl(game.seed, game.variant ?? "standard", game.calm === true, game.spot === true);
     setState(game);
   }, []);
 
@@ -129,10 +140,10 @@ export function GameClient() {
   const restart = (
     seed: number = randomSeed(),
     variant: GameVariant = state.variant ?? "standard",
-    opts: { calm?: boolean; compareTo?: RunResult } = {},
+    opts: { calm?: boolean; compareTo?: RunResult; spot?: boolean } = {},
   ) => {
     setViewing(null);
-    showSeedInUrl(seed, variant, opts.calm === true);
+    showSeedInUrl(seed, variant, opts.calm === true, opts.spot === true && !opts.calm);
     setState(newGame(seed, variant, opts));
   };
 
@@ -144,6 +155,7 @@ export function GameClient() {
         onReplay={(variant) =>
           restart(state.seed, variant ?? state.variant ?? "standard")
         }
+        onPlaySpot={() => restart(randomSeed(), state.variant ?? "standard", { spot: true })}
         onReplayCalm={(calm) =>
           restart(state.seed, state.variant ?? "standard", {
             calm,
@@ -215,6 +227,13 @@ export function GameClient() {
         </p>
       )}
 
+      {state.spot && (
+        <p className="rounded-xl border border-gold/40 bg-gold/5 p-3 text-sm">
+          <span className="font-semibold text-gold">Spot it first.</span> When the club pressures you, name the tactic
+          before its label appears. Spotted {spotScore(state).correct} of {spotScore(state).answered} so far.
+        </p>
+      )}
+
       {calm && (
         <p className="rounded-xl border border-[#00a888]/50 bg-[#00a888]/5 p-3 text-sm">
           <span className="font-semibold text-[#00a888]">
@@ -260,7 +279,48 @@ export function GameClient() {
                   {today.map((p) => (
                     <li key={p.id} className="panel">
                       <p className="font-semibold">{p.message}</p>
-                      <PatternTag patternId={p.patternId} context={ctx} />
+                      {state.spot && !isAnswered(state, p.id) ? (
+                        <div className="mt-2 rounded-lg border border-dashed border-gold/60 p-3">
+                          <p className="text-sm">
+                            <span className="font-semibold text-gold">Pressure tactic (label hidden).</span> Which one
+                            is it?
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {spotChoices(p.patternId, state.seed, p.id).map((c) => (
+                              <button
+                                key={c}
+                                className="btn-ghost"
+                                onClick={() => setState(guessPattern(state, p.id, c))}
+                              >
+                                {PATTERNS[c].name}
+                              </button>
+                            ))}
+                            <button
+                              className="text-xs text-mute underline hover:text-cream"
+                              onClick={() => setState(guessPattern(state, p.id, null))}
+                            >
+                              Show me
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {state.spot && (
+                            <p className="mt-2 text-sm" role="status">
+                              {state.guesses?.[p.id] === p.patternId ? (
+                                <span className="text-[#00a888]">✓ You spotted it.</span>
+                              ) : state.guesses?.[p.id] === null ? (
+                                <span className="text-mute">Here it is:</span>
+                              ) : (
+                                <span className="text-[#e76624]">
+                                  ✗ Not quite: you picked {PATTERNS[state.guesses![p.id]!].name}.
+                                </span>
+                              )}
+                            </p>
+                          )}
+                          <PatternTag patternId={p.patternId} context={ctx} />
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -495,6 +555,14 @@ export function GameClient() {
               >
                 New random game
               </button>
+              {!state.spot && !calm && (
+                <button
+                  className="underline hover:text-cream"
+                  onClick={() => restart(state.seed, variant, { spot: true })}
+                >
+                  Play in spot-it-first mode
+                </button>
+              )}
             </div>
           </section>
         </aside>
