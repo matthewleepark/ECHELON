@@ -5,17 +5,25 @@ import { PATTERN_IDS, PATTERNS } from "@/content/patterns";
 import { debrief } from "@/lib/game/debrief";
 import { GAME_VARIANTS, type GameState, type GameVariant } from "@/lib/game/game";
 import { TierBadge } from "../TierBadge";
+import { compareRuns, runResult, type RunResult } from "@/lib/game/calm";
 
 // End-of-game debrief. Computed in the browser; nothing about the run is sent anywhere.
 export function Debrief({
   state,
   onRestart,
   onReplay,
+  onReplayCalm,
 }: {
   state: GameState;
   onRestart: () => void;
   onReplay: (variant?: GameVariant) => void;
+  onReplayCalm: (calm: boolean) => void;
 }) {
+  const calm = state.calm === true;
+  const pair = useMemo(
+    () => (state.compareTo && state.compareTo.calm !== calm ? compareRuns(runResult(state), state.compareTo) : null),
+    [state, calm],
+  );
   const d = useMemo(() => debrief(state), [state]);
   const spent = d.spentOnDues + d.spentOnUnlocks;
   const maxScore = Math.max(d.score, ...d.comparison.map((c) => c.medianScore), 1);
@@ -27,13 +35,31 @@ export function Debrief({
           Debrief · 30 days · {GAME_VARIANTS[state.variant ?? "standard"].label} rules
         </p>
         <h1 className="mt-3 font-display text-5xl font-semibold">
-          The club pressured you {d.totalPressures} times.
+          {calm ? "You played without any pressure." : `The club pressured you ${d.totalPressures} times.`}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-mute">
           Here is what it used on you, what it cost, and how your run compares with the simple rules the Lab
           simulates.
         </p>
       </section>
+
+      {pair && <TacticsCompare pair={pair} />}
+
+      {!pair && (
+        <section className="panel text-center">
+          <h2 className="font-display text-2xl font-semibold">
+            {calm ? "Now play it with the tactics" : "How much of that was the tactics?"}
+          </h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-mute">
+            {calm
+              ? "Replay the same rivals with every pressure tactic switched on, then compare the two runs."
+              : "Replay the same rivals and rules with every pressure tactic hidden: no countdowns, warnings, nudges or leaderboard. Then compare what you spent."}
+          </p>
+          <button className="btn-gold mt-4" onClick={() => onReplayCalm(!calm)}>
+            {calm ? "Replay with the tactics" : "Replay with the tactics hidden"}
+          </button>
+        </section>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-4">
         {[
@@ -209,5 +235,55 @@ export function Debrief({
         </div>
       </section>
     </div>
+  );
+}
+
+function TacticsCompare({ pair }: { pair: ReturnType<typeof compareRuns> }) {
+  const { withTactics: w, without: o, extraSpent } = pair;
+  const rows: [string, (r: RunResult) => string][] = [
+    ["Spent on dues", (r) => `${r.spentOnDues} credits`],
+    ["Spent unlocking profiles", (r) => `${r.spentOnUnlocks} credits`],
+    ["Final status score", (r) => String(r.score)],
+    ["Final tier", (r) => r.tier],
+    ["Rank", (r) => `#${r.rank}`],
+    ["Streaks lost", (r) => String(r.resets)],
+    ["Pressure tactics shown", (r) => String(r.pressures)],
+  ];
+  return (
+    <section className="panel" aria-label="With tactics vs. without">
+      <h2 className="font-display text-2xl font-semibold">With tactics vs. without</h2>
+      <p className="mt-1 text-sm text-mute">
+        Same seed, same rivals, same rules. The only difference is whether the app pressured you.
+      </p>
+      <p className="mt-3 text-lg">
+        {extraSpent > 0
+          ? `With the tactics on, you spent ${extraSpent} more credits on status.`
+          : extraSpent < 0
+            ? `With the tactics on, you spent ${-extraSpent} fewer credits on status.`
+            : "You spent exactly the same either way."}
+      </p>
+      <table className="mt-4 w-full text-sm tabular-nums">
+        <thead className="text-left text-xs text-mute">
+          <tr>
+            <th className="py-1 pr-3 font-normal" />
+            <th className="py-1 pr-3 font-normal">With tactics</th>
+            <th className="py-1 font-normal">Without</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, f]) => (
+            <tr key={label} className="border-t border-line/50">
+              <td className="py-1.5 pr-3 text-mute">{label}</td>
+              <td className="py-1.5 pr-3">{f(w)}</td>
+              <td className="py-1.5">{f(o)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-3 text-xs text-mute">
+        One player, two runs: you knew the rivals the second time, so this is a reflection, not an experiment. Nothing
+        about either run leaves your browser.
+      </p>
+    </section>
   );
 }

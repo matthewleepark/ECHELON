@@ -1,0 +1,117 @@
+{
+  "generatedAt": "2026-12-13T20:54:46.182Z",
+  "settings": {
+    "players": 500,
+    "days": 90,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "sweep": {
+    "designs": 24,
+    "gameRules": {
+      "label": "multiplier 0.25, wipe",
+      "gini": 0.4368,
+      "giniMin": 0.435,
+      "giniMax": 0.438,
+      "duesPerPlayerDay": 7.0298
+    },
+    "fairestAsRich": {
+      "label": "multiplier 0, halve + 1 freeze + cap 60",
+      "gini": 0.3025,
+      "giniMin": 0.3013,
+      "giniMax": 0.303,
+      "duesPerPlayerDay": 7.2502
+    },
+    "fairest": {
+      "label": "multiplier 0, halve + 1 freeze + cap 60",
+      "gini": 0.3025,
+      "giniMin": 0.3013,
+      "giniMax": 0.303,
+      "duesPerPlayerDay": 7.2502
+    },
+    "front": [
+      "multiplier 0, wipe + 1 freeze",
+      "multiplier 0, halve + 1 freeze + cap 60"
+    ]
+  },
+  "tactics": [
+    {
+      "id": "all",
+      "label": "All three tactics",
+      "duesPerPlayerDay": 7.324,
+      "changeVsAll": 0,
+      "resetsPerPlayer": 0.9656
+    },
+    {
+      "id": "no-countdown",
+      "label": "Without the countdown",
+      "duesPerPlayerDay": 7.3379,
+      "changeVsAll": 0.0019,
+      "resetsPerPlayer": 1.0536
+    },
+    {
+      "id": "no-streakWarning",
+      "label": "Without the streak warning",
+      "duesPerPlayerDay": 7.455,
+      "changeVsAll": 0.0179,
+      "resetsPerPlayer": 1.2344
+    },
+    {
+      "id": "no-almostThere",
+      "label": "Without the almost-there nudge",
+      "duesPerPlayerDay": 7.1069,
+      "changeVsAll": -0.0296,
+      "resetsPerPlayer": 0.9656
+    },
+    {
+      "id": "none",
+      "label": "No tactics",
+      "duesPerPlayerDay": 6.9435,
+      "changeVsAll": -0.052,
+      "resetsPerPlayer": 1.4924
+    }
+  ],
+  "verdicts": [
+    {
+      "id": "countdown",
+      "label": "Countdown",
+      "change": 0.0019,
+      "direction": 0,
+      "robust": false,
+      "changesWhen": [
+        "almost-there nudge works up to (× minimum) 5"
+      ]
+    },
+    {
+      "id": "streakWarning",
+      "label": "Streak warning",
+      "change": 0.0179,
+      "direction": 1,
+      "robust": false,
+      "changesWhen": [
+        "almost-there nudge works up to (× minimum) 2"
+      ]
+    },
+    {
+      "id": "almostThere",
+      "label": "Almost-there nudge",
+      "change": -0.0296,
+      "direction": -1,
+      "robust": true,
+      "changesWhen": []
+    },
+    {
+      "id": "none",
+      "label": "All three tactics together",
+      "change": -0.052,
+      "direction": -1,
+      "robust": true,
+      "changesWhen": []
+    }
+  ]
+}

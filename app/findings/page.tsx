@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "@/components/SiteHeader";
+import type { Exploratory } from "@/lib/sim/exploratory";
 
 export const metadata: Metadata = { title: "Findings · Echelon" };
 
@@ -29,6 +30,91 @@ function loadResults(): Results | null {
   } catch {
     return null;
   }
+}
+
+function loadExploratory(): Exploratory | null {
+  const file = join(process.cwd(), "docs", "results", "exploratory.json");
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8")) as Exploratory;
+  } catch {
+    return null;
+  }
+}
+
+const signed = (x: number) => `${x > 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
+
+function verdictText(v: Exploratory["verdicts"][number]): string {
+  const effect =
+    v.direction === 0
+      ? `has about no effect on dues (${signed(v.change)} when removed)`
+      : v.direction < 0
+        ? `raises dues: removing ${v.id === "none" ? "them" : "it"} changes dues by ${signed(v.change)}`
+        : `lowers dues in this model: removing it changes dues by ${signed(v.change)}`;
+  return v.robust
+    ? `${effect}. This held under every assumption we tested.`
+    : `${effect}. Not robust: this changes when ${v.changesWhen.join("; ")}.`;
+}
+
+function ExploratorySection({ e }: { e: Exploratory }) {
+  const d = (x: { label: string; gini: number; duesPerPlayerDay: number }) =>
+    `${x.label}: Gini ${x.gini.toFixed(2)}, ${x.duesPerPlayerDay.toFixed(2)} dues per player per day`;
+  return (
+    <section className="mt-12" aria-labelledby="exploratory">
+      <p className="eyebrow">Exploratory</p>
+      <h2 id="exploratory" className="mt-2 font-display text-4xl font-semibold">
+        Things we found later (not pre-registered)
+      </h2>
+      <p className="panel mt-4 border-gold/40 text-sm">
+        <strong className="text-gold">Read these differently.</strong> We asked these questions after seeing the Lab,
+        so they can&apos;t confirm or refute a prediction. They come from {e.settings.players.toLocaleString()}{" "}
+        simulated players over {e.settings.days} days, seeds {e.settings.seeds[0]}–{e.settings.seeds.at(-1)}, written by{" "}
+        <code className="text-cream">npm run exploratory</code>. The bots are simple rules, not people.
+      </p>
+
+      <div className="panel mt-4">
+        <h3 className="font-display text-2xl font-semibold">A fairer club doesn&apos;t have to earn less</h3>
+        <p className="mt-1 text-sm text-mute">
+          We ran {e.sweep.designs} club designs (6 streak multipliers × 4 ways of handling a missed cycle) and compared
+          fairness (Gini, lower is more equal) with dues collected.
+        </p>
+        <ul className="mt-3 space-y-1 text-sm">
+          <li>Game rules: {d(e.sweep.gameRules).split(": ").slice(1).join(": ")}</li>
+          {e.sweep.fairestAsRich && <li>Fairest design that earns at least as much: {d(e.sweep.fairestAsRich)}</li>}
+          <li>Best trade-offs (nothing beats them on both): {e.sweep.front.join("; ")}</li>
+        </ul>
+        <p className="mt-3 text-xs text-mute">
+          Caveat: these bots follow fixed rules and don&apos;t respond to incentives, so dues only change through
+          players who quit and through the dues cap. Try it on the{" "}
+          <Link href="/explore" className="text-gold underline">
+            Explore
+          </Link>{" "}
+          page.
+        </p>
+      </div>
+
+      <div className="panel mt-4">
+        <h3 className="font-display text-2xl font-semibold">Which tactics matter, and can we trust that?</h3>
+        <p className="mt-1 text-sm text-mute">
+          With a population that includes a &quot;nudgeable&quot; bot (its reactions are assumptions we chose), we
+          removed each pressure tactic and measured dues, then repeated that with each assumption set lower and
+          higher.
+        </p>
+        <ul className="mt-3 space-y-2 text-sm">
+          {e.verdicts.map((v) => (
+            <li key={v.id}>
+              <strong className={v.robust ? "text-cream" : "text-mute"}>{v.label}</strong>{" "}
+              <span className="text-mute">{verdictText(v)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-mute">
+          What we&apos;d say out loud: in this model the &quot;almost there&quot; nudge is what earns the club extra
+          dues, and the other effects are too small or too dependent on our guesses to claim.
+        </p>
+      </div>
+    </section>
+  );
 }
 
 const n = (s: Spread, digits = 2) =>
@@ -106,6 +192,7 @@ function Result({ id, r }: { id: string; r: Results }) {
 
 export default function FindingsPage() {
   const results = loadResults();
+  const exploratory = loadExploratory();
   return (
     <div className="mx-auto max-w-4xl px-4">
       <SiteHeader />
@@ -144,6 +231,8 @@ export default function FindingsPage() {
             </li>
           ))}
         </ol>
+
+        {exploratory && <ExploratorySection e={exploratory} />}
       </main>
       <SiteFooter />
     </div>

@@ -1,3 +1,4 @@
+import type { RunResult } from "./calm";
 // The Game: a 30-day, single-player run against 25 rule-based rivals.
 // Every function is pure: it takes a GameState and returns a new one. Nothing here
 // talks to a server; the state lives in the browser.
@@ -80,6 +81,10 @@ export type GameState = {
   history: { day: number; rank: number; score: number }[];
   actions: PlayerAction[];
   error: string | null;
+  // Calm mode: same rules and rivals, but the app shows no pressure tactics.
+  calm?: boolean;
+  // The finished run this game is being compared with (set when replaying a seed).
+  compareTo?: RunResult;
 };
 
 export type LeaderboardEntry = {
@@ -129,6 +134,7 @@ function above(board: LeaderboardEntry[]): LeaderboardEntry[] {
 }
 
 function addPressures(state: GameState, list: (Pressure | null)[], rivalId?: string): GameState {
+  if (state.calm) return state;
   const fresh = list.filter((p): p is Pressure => p !== null);
   if (fresh.length === 0) return state;
   let id = state.pressures.length;
@@ -185,7 +191,11 @@ function startDay(state: GameState, day: number): GameState {
   return { ...next, rank, history: [...next.history, { day, rank, score: scoreOf(player, rules) }] };
 }
 
-export function newGame(seed: number, variant: GameVariant = "standard"): GameState {
+export function newGame(
+  seed: number,
+  variant: GameVariant = "standard",
+  opts: { calm?: boolean; compareTo?: RunResult } = {},
+): GameState {
   const rules = GAME_VARIANTS[variant].rules;
   const rivals: Rival[] = Array.from({ length: RIVAL_COUNT }, (_, i) => {
     const spec = DEFAULT_MIX[i % DEFAULT_MIX.length];
@@ -209,6 +219,8 @@ export function newGame(seed: number, variant: GameVariant = "standard"): GameSt
     history: [],
     actions: [],
     error: null,
+    ...(opts.calm ? { calm: true } : {}),
+    ...(opts.compareTo ? { compareTo: opts.compareTo } : {}),
   };
   return startDay(start, 1);
 }

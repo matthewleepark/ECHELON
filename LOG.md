@@ -12,6 +12,14 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-13 — Claude Code session (for Matthew Park)
+**Did:** Three additions aimed at the final submission.
+- **Replay with tactics hidden (Game):** calm mode (`/game?calm=1`, `newGame(seed, variant, { calm, compareTo })`) records no pressures and hides the countdown, nudges, rank and leaderboard; same rules and rivals. The debrief offers the replay and then shows "With tactics vs. without" (spent, score, tier, rank, resets, tactics shown). Framed as a reflection, not an experiment. `lib/game/calm.ts`.
+- **Findings, exploratory section:** `npm run exploratory` (500 players, 90 days, seeds 1–5) writes `docs/results/exploratory.json` via `lib/sim/exploratory.ts`; `/findings` shows the sweep trade-off and a robust / not-robust verdict per tactic, clearly separated from the pre-registered questions. Never touches the prereg run.
+- **Methods page (`/methods`):** rules, bots, assumptions with tested ranges, the experiments, pre-registered vs. exploratory, what the AI does, limits. Every number is imported from the code.
+**Tested:** 164 tests; lint and build pass; headless Edge check (calm replay end to end, /findings, /methods), no page errors.
+**Next:** PREREG predictions, then `npm run prereg`. Deploy to Vercel. Rerun `npm run exploratory` if the engine changes.
+
 ## 2026-12-06 (late night) — Claude Code session (for Matthew Park)
 **Did:** Added an A/B compare to the Lab.
 - "Pin this run as A", change settings, run again: overlaid Gini lines (A dashed), a table of headline metrics with the change, and a list of which settings changed (warns when the seed changed, since part of the difference is chance).
