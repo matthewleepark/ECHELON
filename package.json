@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "prereg": "tsx scripts/run-prereg.ts"
+    "prereg": "tsx scripts/run-prereg.ts",
+    "exploratory": "tsx scripts/run-exploratory.ts"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
