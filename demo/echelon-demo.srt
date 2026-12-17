@@ -1,0 +1,59 @@
+1
+00:00:00,012 --> 00:00:07,361
+Echelon: a status club, built to show how apps pressure people to pay for status.
+
+2
+00:00:07,361 --> 00:00:12,815
+Credits buy streaks, tiers and peeks at the people above you. Nothing here is real money.
+
+3
+00:00:12,815 --> 00:00:17,654
+New visitors get a path: play the Game, take the Quiz, then open the Lab.
+
+4
+00:00:17,654 --> 00:00:22,955
+The Game: 30 days against 25 rivals. The rivals are simple rules, not people or AI.
+
+5
+00:00:22,955 --> 00:00:30,993
+Pay dues every 3 days to keep a streak. Miss one, and your status resets to zero.
+
+6
+00:00:30,993 --> 00:00:35,424
+Day 3: you slip in the rankings and a rival passes you. Each pressure gets a gold label.
+
+7
+00:00:35,424 --> 00:00:41,484
+“Why does this work?” explains the psychology behind the tactic, with real-app examples.
+
+8
+00:00:41,484 --> 00:00:46,644
+Fast-forward to day 30…
+
+9
+00:00:46,644 --> 00:00:56,650
+The debrief lists every tactic used on you. You can replay the same game with them hidden.
+
+10
+00:00:56,650 --> 00:01:02,078
+The Quiz: 13 real-app examples, each with a source. Which of the seven tactics is it?
+
+11
+00:01:02,078 --> 00:01:14,953
+Answer with number keys 1–7. Every answer explains the tactic and links the source.
+
+12
+00:01:14,953 --> 00:01:22,285
+The Lab runs the same rules on 1,000 simulated players to see what the rules do on their own.
+
+13
+00:01:22,285 --> 00:01:31,955
+Charts show how unequal status gets, how fast streaks die, and whether paying more beats paying reliably.
+
+14
+00:01:31,955 --> 00:01:39,801
+Findings: what the simulations turned up, plus five open questions for future testing.
+
+15
+00:01:39,801 --> 00:01:45,807
+Thanks for watching. Echelon is live and free to play.

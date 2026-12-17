@@ -12,6 +12,10 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 (demo) — Tifanie Ngo
+**Did:** Made the demo video with Claude Code. `demo/make-video.mjs` records a scripted Playwright walkthrough of the site (home, Game with seed 42, a labeled pressure and the Pattern Guide, the debrief, the Quiz with number keys, the Lab, Findings), draws captions on screen while it records, converts it to MP4 with ffmpeg, and fails if the result isn't 60–120 seconds. Output: `demo/echelon-demo.mp4` (about 106 s, 1280×720, captions burned in) and `demo/echelon-demo.srt`. How to rerun it is in `demo/README.md`.
+**Next:** Submit the video.
+
 ## 2026-12-16 (late night) — Tifanie Ngo
 **Did:** Added a "New here? Start with these three" line under the home page buttons: Play the Game (about 10 minutes), Take the Quiz, Open the Lab, as numbered links. Checked on desktop and phone widths; links work, no page errors, 185 tests pass.
 **Next:** Record the demo video against the live site, following the same three steps.
