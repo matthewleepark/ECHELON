@@ -7,7 +7,9 @@
     "video": "node make-video.mjs"
   },
   "devDependencies": {
-    "ffmpeg-static": "^5.2.0",
     "playwright": "^1.49.0"
+  },
+  "optionalDependencies": {
+    "ffmpeg-static": "^5.2.0"
   }
 }

@@ -17,11 +17,27 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
+// ffmpeg-static bundles ffmpeg for most computers. It has no build for some (for example Windows on ARM), so it is
+// optional: without it, the script uses an ffmpeg installed on the PATH.
 let FFMPEG = "ffmpeg";
 try {
   FFMPEG = require("ffmpeg-static") || "ffmpeg";
 } catch {
   // fall back to ffmpeg on the PATH
+}
+
+function ffmpeg(args, opts) {
+  try {
+    return execFileSync(FFMPEG, args, opts);
+  } catch (e) {
+    if (e.code === "ENOENT") {
+      throw new Error(
+        "ffmpeg wasn't found. Install it and try again: on Windows run `winget install Gyan.FFmpeg`, " +
+          "on macOS `brew install ffmpeg`, then open a new terminal.",
+      );
+    }
+    throw e;
+  }
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -246,8 +262,9 @@ function srtTime(ms) {
 function videoSeconds(file) {
   let out = "";
   try {
-    execFileSync(FFMPEG, ["-hide_banner", "-i", file], { stdio: "pipe" });
+    ffmpeg(["-hide_banner", "-i", file], { stdio: "pipe" });
   } catch (e) {
+    if (!e.stderr) throw e;
     out = String(e.stderr);
   }
   const m = out.match(/Duration: (\d+):(\d+):([\d.]+)/);
@@ -277,7 +294,7 @@ async function main() {
 
   const raw = join(rawDir, readdirSync(rawDir).find((f) => f.endsWith(".webm")));
   const length = (end - start) / 1000;
-  execFileSync(FFMPEG, ["-y", "-hide_banner", "-loglevel", "error", "-ss", String(start / 1000), "-i", raw,
+  ffmpeg(["-y", "-hide_banner", "-loglevel", "error", "-ss", String(start / 1000), "-i", raw,
     "-t", String(length), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
     "-movflags", "+faststart", "-an", OUT_MP4], { stdio: "inherit" });
   rmSync(rawDir, { recursive: true, force: true });

@@ -16,7 +16,7 @@ The video is made entirely by `make-video.mjs`:
 
 ```bash
 cd demo
-npm install                      # Playwright + a bundled ffmpeg (ffmpeg-static)
+npm install                      # Playwright, plus a bundled ffmpeg where one exists
 npx playwright install chromium  # first time only
 
 # Record the live site...
@@ -27,6 +27,11 @@ npm run video                    # defaults to http://localhost:3000
 
 On Windows Command Prompt, set the URL with `set BASE_URL=https://echelon-dusky-xi.vercel.app` before
 `npm run video`.
+
+`npm install` tries to add a bundled ffmpeg (`ffmpeg-static`). It has no build for some computers, such as Windows
+on ARM; there npm skips it and the script uses an ffmpeg on your PATH instead. Install one with
+`winget install Gyan.FFmpeg` (Windows) or `brew install ffmpeg` (macOS), then open a new terminal. Remaking the video
+is optional: `echelon-demo.mp4` is already in this folder.
 
 Timing comes from fixed pauses in the script, so the length varies by a second or two between runs. To change what
 is shown or said, edit the `scenes()` function: each `caption(...)` call sets the on-screen text.
