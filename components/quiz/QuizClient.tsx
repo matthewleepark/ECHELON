@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PATTERNS, type PatternId } from "@/content/patterns";
 import { buildQuiz, type QuizQuestion } from "@/lib/quiz/quiz";
 import { summarizeQuiz, type QuizAnswer } from "@/lib/quiz/summary";
+import { quizKeyAction } from "@/lib/quiz/keys";
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -27,6 +28,42 @@ export function QuizClient() {
     setAnswers([]);
   };
   useEffect(start, []);
+
+  const current = questions && index < questions.length ? questions[index] : null;
+
+  const choose = useCallback(
+    (id: PatternId) => {
+      if (!current || picked !== null) return;
+      setPicked(id);
+      setAnswers((a) => [...a, { answer: current.answer, picked: id }]);
+      if (id === current.answer) setScore((s) => s + 1);
+    },
+    [current, picked],
+  );
+
+  const next = useCallback(() => {
+    setIndex((i) => i + 1);
+    setPicked(null);
+  }, []);
+
+  // Number keys 1-7 answer; Enter or → moves on. Skipped while typing in a field, with modifier keys held,
+  // or when Enter lands on a focused button or link (that already clicks it, and we don't want to skip twice).
+  useEffect(() => {
+    if (!current) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+      if (e.key === "Enter" && t && ["BUTTON", "A"].includes(t.tagName)) return;
+      const action = quizKeyAction(e.key, { answered: picked !== null, optionCount: current.options.length });
+      if (!action) return;
+      e.preventDefault();
+      if (action.type === "pick") choose(current.options[action.index]);
+      else next();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, picked, choose, next]);
 
   if (!questions) return <p className="py-20 text-center text-mute">Shuffling…</p>;
 
@@ -107,9 +144,12 @@ export function QuizClient() {
       </p>
       <h2 className="mt-3 font-display text-3xl font-semibold">{q.app}</h2>
       <p className="mt-2 text-lg">{q.example}</p>
-      <p className="mt-4 text-sm text-mute">Which tactic is this?</p>
+      <p className="mt-4 text-sm text-mute">
+        Which tactic is this?{" "}
+        <span className="hidden sm:inline">Press 1–{q.options.length} to answer, then Enter for the next card.</span>
+      </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {q.options.map((id) => {
+        {q.options.map((id, i) => {
           const isAnswer = id === q.answer;
           const style =
             picked === null
@@ -124,13 +164,16 @@ export function QuizClient() {
               key={id}
               type="button"
               disabled={picked !== null}
-              onClick={() => {
-                setPicked(id);
-                setAnswers((a) => [...a, { answer: q.answer, picked: id }]);
-                if (id === q.answer) setScore((s) => s + 1);
-              }}
-              className={`rounded-xl border px-4 py-3 text-left text-sm font-semibold ${style}`}
+              onClick={() => choose(id)}
+              aria-keyshortcuts={String(i + 1)}
+              className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm font-semibold ${style}`}
             >
+              <span
+                aria-hidden="true"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-current text-xs font-normal opacity-70"
+              >
+                {i + 1}
+              </span>
               {PATTERNS[id].name}
               {picked !== null && isAnswer && <span className="sr-only"> (correct answer)</span>}
             </button>
@@ -146,13 +189,7 @@ export function QuizClient() {
             Source
           </a>
           <div className="mt-3">
-            <button
-              className="btn-gold"
-              onClick={() => {
-                setIndex((i) => i + 1);
-                setPicked(null);
-              }}
-            >
+            <button className="btn-gold" onClick={next}>
               {index + 1 === questions.length ? "See my score" : "Next →"}
             </button>
           </div>
