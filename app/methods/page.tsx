@@ -35,7 +35,7 @@ export default function MethodsPage() {
           <p className="eyebrow">Methods</p>
           <h1 className="mt-2 font-display text-5xl font-semibold">How Echelon works</h1>
           <p className="mt-3 text-mute">
-            What the simulation does, what we assumed, and how to tell a pre-registered result from an exploratory one.
+            What the simulation does, what we assumed, and how to tell a tested result from an open question.
           </p>
         </div>
 
@@ -136,11 +136,12 @@ export default function MethodsPage() {
           </ul>
         </Section>
 
-        <Section id="prereg" title="5. Pre-registered vs. exploratory">
+        <Section id="prereg" title="5. Open questions vs. exploratory results">
           <p>
-            Before running anything, we wrote five questions, exact settings and our predictions in{" "}
-            <code className="text-cream">docs/PREREG.md</code>. Those results are <strong>pre-registered</strong>: we
-            can&apos;t move the goalposts after seeing them, and being wrong is a fine result.
+            Early on, we drafted five questions and their exact settings in{" "}
+            <code className="text-cream">docs/PREREG.md</code>. We haven&apos;t run them yet. Each now has a{" "}
+            <strong>hypothesis for future testing</strong>, written after we had seen the Lab, so they are starting points
+            for a future version, not pre-registered predictions.
           </p>
           <p>
             Everything we asked later (the sweep, the tactic and assumption tests) is <strong>exploratory</strong>. It

@@ -36,7 +36,7 @@ Echelon is a TCSS 490 moonshot (Artifact 5, UW Tacoma, Autumn 2026) with two par
   /page.tsx            Landing: what Echelon is, links to Game and Lab
   /game                The transparent single-player game
   /lab                 Interactive simulation + charts
-  /findings            Pre-registered questions and results (static)
+  /findings            Open questions (with hypotheses) and exploratory results (static)
   /api/guide           Pattern Guide (server-only AI call)
   /api/explain         (stretch) AI plain-language summary of a Lab run
 /components            UI (TierBadge, Countdown, DuesForm carry over from v1)
@@ -110,6 +110,6 @@ The Lab runs in the browser (it's pure TypeScript), so visitors can change param
 - Before coding, restate the task and list the files you plan to touch.
 - **Commit small and often**, one working piece per commit, with a clear message. No more single giant commits.
 - Sim and economy code: write the test first. Every sim test uses a fixed seed.
-- Do not change the pre-registered questions or settings in `docs/PREREG.md` after the first real run. If something must change, add a dated note explaining why.
+- The questions in `docs/PREREG.md` have not been run; their hypotheses are for future testing, written after seeing the Lab. Never present them as pre-registered predictions or as results. After a first real run, freeze the questions and settings; add a dated note for any change.
 - Run `npm run lint && npm test && npm run build` before saying a task is done.
 - **At the end of every session, append an entry to `LOG.md`**: date, who, what changed, what's next, open questions.

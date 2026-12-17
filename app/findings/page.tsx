@@ -63,7 +63,7 @@ function ExploratorySection({ e }: { e: Exploratory }) {
     <section className="mt-12" aria-labelledby="exploratory">
       <p className="eyebrow">Exploratory</p>
       <h2 id="exploratory" className="mt-2 font-display text-4xl font-semibold">
-        Things we found later (not pre-registered)
+        Things we found while building
       </h2>
       <p className="panel mt-4 border-gold/40 text-sm">
         <strong className="text-gold">Read these differently.</strong> We asked these questions after seeing the Lab,
@@ -127,26 +127,36 @@ const QUESTIONS = [
     id: "Q1",
     title: "Does status concentrate?",
     measure: "Gini coefficient of status score at day 90, and the share held by the top 10%.",
+    hypothesis:
+      "Status will be highly concentrated. Because one missed cycle wipes a player's whole score, the few strategies that never miss should end up holding most of the status, with the top 10% holding far more than a tenth of it.",
   },
   {
     id: "Q2",
     title: "How fast do streaks die?",
     measure: "Median lost-streak length for forgetful(0.1) and forgetful(0.25), and streak survival.",
+    hypothesis:
+      "Streaks will die quickly, and the risk compounds. Most forgetful players should lose at least one streak by day 30 and almost none should keep their first streak to day 90, with the 25% group losing streaks much sooner than the 10% group.",
   },
   {
     id: "Q3",
     title: "Does the 0.25 multiplier run away?",
     measure: "Gini and top-10% share with the multiplier at 0, 0.1, 0.25, and 0.5.",
+    hypothesis:
+      "Inequality will rise as the multiplier rises. Because the multiplier rewards players who already have long streaks, each step up should widen the gap between reliable and unreliable players, and the jump from 0.25 to 0.5 should be the largest.",
   },
   {
     id: "Q4",
     title: "Does paying more beat paying reliably?",
     measure: "Days to Sovereign for maxPayer vs. minimumPayer, and how often each loses it.",
+    hypothesis:
+      "Paying more will reach Sovereign sooner, but reliability matters more. Max payers should get there first, yet since neither group ever misses a cycle, neither should lose Sovereign once they have it. Never missing, not spending more, is what keeps status.",
   },
   {
     id: "Q5",
     title: "What does one reset cost?",
     measure: "Average status score lost per reset, by tier at the time of the reset.",
+    hypothesis:
+      "A reset will cost more the higher a player has climbed. A Sovereign should lose hundreds of points in one miss while a Commoner loses very little, so the rules punish a miss hardest for the most committed players. That is the loss-aversion pressure real streak apps rely on.",
   },
 ];
 
@@ -198,10 +208,12 @@ export default function FindingsPage() {
       <SiteHeader />
       <main className="pt-8">
         <p className="eyebrow">Findings</p>
-        <h1 className="mt-2 font-display text-5xl font-semibold">Pre-registered questions</h1>
+        <h1 className="mt-2 font-display text-5xl font-semibold">Open questions for future testing</h1>
         <p className="mt-3 text-mute">
-          We wrote these questions, the exact settings, and our predictions before running anything (see{" "}
-          <code className="text-cream">docs/PREREG.md</code>). Being wrong is a fine result.
+          We drafted these five questions and their exact settings early on (see{" "}
+          <code className="text-cream">docs/PREREG.md</code>). They haven&apos;t been run yet. Each one has a
+          hypothesis: what we think a full run would show, based on how the rules are built. They&apos;re starting
+          points for a future version of Echelon, not results.
         </p>
 
         {results ? (
@@ -212,8 +224,8 @@ export default function FindingsPage() {
           </p>
         ) : (
           <p className="panel mt-6 text-sm text-mute">
-            The pre-registered run hasn&apos;t happened yet. Results appear here once predictions are locked in and{" "}
-            <code className="text-cream">npm run prereg</code> has been run. Meanwhile, try the rules yourself in the{" "}
+            Not run yet. A future run (<code className="text-cream">npm run prereg</code>) would test each hypothesis
+            below, and its results would appear here. Meanwhile, try the rules yourself in the{" "}
             <Link href="/lab" className="text-gold underline">
               Lab
             </Link>
@@ -227,7 +239,10 @@ export default function FindingsPage() {
               <p className="eyebrow">{q.id}</p>
               <h2 className="mt-1 font-display text-3xl font-semibold">{q.title}</h2>
               <p className="mt-1 text-sm text-mute">{q.measure}</p>
-              {results ? <Result id={q.id} r={results} /> : <p className="mt-3 text-sm text-mute">Not run yet.</p>}
+              <p className="mt-3 text-sm">
+                <span className="text-gold">Hypothesis (for future testing):</span> {q.hypothesis}
+              </p>
+              {results && <Result id={q.id} r={results} />}
             </li>
           ))}
         </ol>

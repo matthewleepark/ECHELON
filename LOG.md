@@ -12,6 +12,11 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 — Tifanie Ngo
+**Did:** Merged the quiz changes (#5: all seven tactics on every card, and a "What fooled you" breakdown) and deployed the site to Vercel from a fork, so changes go live after a fork sync. Reframed the five questions in `docs/PREREG.md` as open questions for future testing: each empty "Our prediction" line is now a hypothesis (drafted with Claude, for the team to review). Updated `/findings`, the Methods page, the presentation slide, README and CLAUDE.md to match.
+**Decided:** Not to run the five questions before the final submission. The hypotheses were written after we had seen the Lab and the exploratory results, so they are labeled hypotheses for future testing, not pre-registered predictions.
+**Next:** Record the demo video against the live site. Revisit the hypotheses in a future update.
+
 ## 2026-12-13 (later) — Claude Code session (for Matthew Park)
 **Did:**
 - **Spot it first (Game):** `/game?spot=1`, or a button in the sidebar or debrief. Each pressure in "Today in the club" is marked "Pressure tactic (label hidden)" with three choices (seeded) plus "Show me"; the label appears right after the answer. Score in the banner and the debrief. `lib/game/spot.ts`, guesses kept in game state (browser only). The persistent labels (countdown under Dues, rank, locked profiles) stay visible, so the pressure is never unmarked.
