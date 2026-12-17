@@ -12,6 +12,10 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 (night) — Tifanie Ngo
+**Did:** Quiz keyboard shortcuts: press 1–7 to answer and Enter or → for the next card. Each option shows its number, and a hint appears on wider screens. Shortcuts are ignored while typing in a field, with Ctrl/Cmd/Alt held, or when Enter lands on a focused button (so it never skips two cards). `lib/quiz/keys.ts` with 5 new tests (185 total); played a full quiz by keyboard in a browser with no errors.
+**Next:** Record the demo video against the live site.
+
 ## 2026-12-16 (evening) — Tifanie Ngo
 **Did:** Updated the home page's Findings card to match the open-questions framing (#11). The top menu now highlights the page you're on in gold and marks it as the current page for screen readers (`components/NavLinks.tsx`, `lib/nav.ts`, 6 new tests). The menu also wraps onto a second line on narrow screens instead of running off the edge.
 **Next:** Record the demo video against the live site.
