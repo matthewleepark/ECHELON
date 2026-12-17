@@ -24,7 +24,7 @@ Eight days to show and tell. The plan is built so that **something complete exis
 4. Remove the invite reward from `lib/economy` and its tests
 5. Confirm `npm test` and `npm run build` still pass with `lib/economy` intact
 
-**Research lead**
+**Both builders**
 - Start `docs/CATALOG.md`: for each of the 7 patterns, 1–3 real apps that use it, with a source link
 
 **Builder B**
@@ -44,7 +44,7 @@ Eight days to show and tell. The plan is built so that **something complete exis
 - `lib/game/pressures.ts`: the 7 triggers, each emitting a `patternId`
 - Tests: each trigger fires on the right event
 
-**Research lead**
+**Both builders**
 - Finish CATALOG.md; write `content/patterns.ts` (name, one-line label, plain explanation, real-world examples)
 
 **Checkpoint Tue night:** sim prints numbers, game runs in tests. Both merged to main.
@@ -61,7 +61,7 @@ Eight days to show and tell. The plan is built so that **something complete exis
 - `app/api/guide` + `lib/guide/prompt.ts`, rate limit, cache, fallback to pattern card text
 - "Why does this work?" button on each label
 
-**Research lead**
+**Both builders**
 - Review the guide's output for every pattern at every tier: accurate, neutral, no invented facts. Report anything off.
 
 **Checkpoint Thu night:** both pages work locally end to end. **Deploy to Vercel** (no database to configure now, just `ANTHROPIC_API_KEY`).
@@ -72,7 +72,7 @@ Eight days to show and tell. The plan is built so that **something complete exis
 
 **Builder A** — run the pre-registered experiments with `scripts/run-prereg.ts`; save results JSON; build `/findings` with expected vs. actual for each question
 **Builder B** — end-of-game debrief screen; landing page linking Game, Lab, and Findings
-**Research lead** — playtest the full game as a first-time player; write up confusing moments
+**Both builders** — playtest the full game as a first-time player; write up confusing moments
 
 ---
 

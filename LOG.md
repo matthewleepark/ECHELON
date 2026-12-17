@@ -12,6 +12,11 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 (later) — Tifanie Ngo
+**Did:** Added a team credit to the site footer (#9). Removed mentions of the research lead from CLAUDE.md, PLAN.md, `content/patterns.ts`, `lib/guide/prompt.ts` and `docs/CATALOG.md`; their tasks now belong to both of us.
+**Decided:** The team is the two of us; there is no third teammate. `docs/PROPOSAL.md` and older LOG entries still mention the research lead, because they record what was true at the time.
+**Next:** Fix the home page's Findings card, highlight the current page in the menu, then record the demo video.
+
 ## 2026-12-16 — Tifanie Ngo
 **Did:** Merged the quiz changes (#5: all seven tactics on every card, and a "What fooled you" breakdown) and deployed the site to Vercel from a fork, so changes go live after a fork sync. Reframed the five questions in `docs/PREREG.md` as open questions for future testing: each empty "Our prediction" line is now a hypothesis (drafted with Claude, for the team to review). Updated `/findings`, the Methods page, the presentation slide, README and CLAUDE.md to match.
 **Decided:** Not to run the five questions before the final submission. The hypotheses were written after we had seen the Lab and the exploratory results, so they are labeled hypotheses for future testing, not pre-registered predictions.

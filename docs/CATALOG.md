@@ -1,6 +1,6 @@
 # Pattern Catalog
 
-Real-world examples used by content/patterns.ts. Every example has a source. Drafted with Claude Code on 2026-12-02 from the sources below; the research lead should re-check each one before the demo.
+Real-world examples used by content/patterns.ts. Every example has a source. Drafted with Claude Code on 2026-12-02 from the sources below; the team should re-check each one before the demo.
 
 Last checked: 2026-12-02
 
