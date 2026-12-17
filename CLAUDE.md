@@ -44,7 +44,7 @@ Echelon is a TCSS 490 moonshot (Artifact 5, UW Tacoma, Autumn 2026) with two par
 /lib/sim               Simulation engine: rng, strategies, runner, metrics
 /lib/game              Game loop: turns, rivals, pressure triggers
 /lib/guide             Guide prompt, pattern context builder, fallback text
-/content/patterns.ts   Pattern cards: name, what it does, real-world examples (owner: research lead)
+/content/patterns.ts   Pattern cards: name, what it does, real-world examples
 /scripts/run-prereg.ts Runs the pre-registered experiments and writes results JSON
 /docs                  CATALOG.md, PREREG.md, FINDINGS.md, PROPOSAL.md (v1, kept for history)
 ```
@@ -97,11 +97,13 @@ The Lab runs in the browser (it's pure TypeScript), so visitors can change param
 
 ## Team and ownership
 
-| Area | Owner |
+The team is Tifanie Ngo and Matthew Park, both in TCSS 490. Either of us can work in any area:
+
+| Area | Files |
 |---|---|
-| Lab: `lib/sim`, `/lab`, `/findings`, `scripts/run-prereg.ts` | Builder A |
-| Game: `lib/game`, `/game`, Pattern Guide route + UI | Builder B |
-| Content: `content/patterns.ts`, `docs/CATALOG.md`, guide prompt wording, playtesting | Research lead |
+| Lab | `lib/sim`, `/lab`, `/findings`, `scripts/run-prereg.ts` |
+| Game | `lib/game`, `/game`, Pattern Guide route + UI |
+| Content | `content/patterns.ts`, `docs/CATALOG.md`, guide prompt wording, playtesting |
 
 `lib/economy` and this file are shared; changes need a LOG entry.
 

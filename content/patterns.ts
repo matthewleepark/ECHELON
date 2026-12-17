@@ -1,7 +1,7 @@
-// Pattern cards: one per pressure tactic the Game uses. Owner: research lead.
+// Pattern cards: one per pressure tactic the Game uses.
 // Real-world examples MUST come from docs/CATALOG.md, which gives a source for each one.
 // The Pattern Guide may only use the examples written here; it never invents apps or numbers.
-// Examples drafted 2026-12-02 from docs/CATALOG.md; the research lead re-checks them before the demo.
+// Examples drafted 2026-12-02 from docs/CATALOG.md; the team re-checks them before the demo.
 
 export const PATTERN_IDS = [
   "countdown",

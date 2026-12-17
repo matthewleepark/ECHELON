@@ -1,4 +1,4 @@
-// Pattern Guide prompt. Wording owner: research lead.
+// Pattern Guide prompt.
 // The guide explains the tactic, never the person, and never pushes anyone to pay.
 
 import type { PatternCard } from "@/content/patterns";
