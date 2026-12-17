@@ -1,13 +1,5 @@
 import Link from "next/link";
-
-const LINKS = [
-  { href: "/game", label: "Game" },
-  { href: "/quiz", label: "Quiz" },
-  { href: "/lab", label: "Lab" },
-  { href: "/explore", label: "Explore" },
-  { href: "/findings", label: "Findings" },
-  { href: "/methods", label: "Methods" },
-];
+import { NavLinks } from "./NavLinks";
 
 export function SiteHeader() {
   return (
@@ -15,13 +7,7 @@ export function SiteHeader() {
       <Link href="/" className="font-display text-2xl font-semibold tracking-[0.18em] text-gold">
         ECHELON
       </Link>
-      <nav className="flex gap-1" aria-label="Main">
-        {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} className="rounded-full px-3 py-1.5 text-sm text-mute hover:text-cream">
-            {l.label}
-          </Link>
-        ))}
-      </nav>
+      <NavLinks />
     </header>
   );
 }

@@ -12,6 +12,10 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 (evening) — Tifanie Ngo
+**Did:** Updated the home page's Findings card to match the open-questions framing (#11). The top menu now highlights the page you're on in gold and marks it as the current page for screen readers (`components/NavLinks.tsx`, `lib/nav.ts`, 6 new tests). The menu also wraps onto a second line on narrow screens instead of running off the edge.
+**Next:** Record the demo video against the live site.
+
 ## 2026-12-16 (later) — Tifanie Ngo
 **Did:** Added a team credit to the site footer (#9). Removed mentions of the research lead from CLAUDE.md, PLAN.md, `content/patterns.ts`, `lib/guide/prompt.ts` and `docs/CATALOG.md`; their tasks now belong to both of us.
 **Decided:** The team is the two of us; there is no third teammate. `docs/PROPOSAL.md` and older LOG entries still mention the research lead, because they record what was true at the time.
