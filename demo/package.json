@@ -1,0 +1,13 @@
+{
+  "name": "echelon-demo",
+  "private": true,
+  "type": "module",
+  "description": "Makes the Echelon demo video (see README.md).",
+  "scripts": {
+    "video": "node make-video.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.49.0"
+  }
+}
