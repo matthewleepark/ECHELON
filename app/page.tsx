@@ -29,6 +29,31 @@ export default function Landing() {
               Open the Lab
             </Link>
           </div>
+          <nav aria-label="Start here" className="mt-8 text-sm text-mute">
+            <p className="font-semibold text-cream">New here? Start with these three:</p>
+            <ol className="mt-3 flex flex-col items-center justify-center gap-2 sm:flex-row sm:gap-6">
+              {[
+                { href: "/game", label: "Play the Game", note: "about 10-15 minutes" },
+                { href: "/quiz", label: "Take the Quiz", note: "spot tactics in real apps" },
+                { href: "/lab", label: "Open the Lab", note: "see what the rules do" },
+              ].map((step, i) => (
+                <li key={step.href} className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-gold/60 text-xs text-gold"
+                  >
+                    {i + 1}
+                  </span>
+                  <span>
+                    <Link href={step.href} className="text-gold underline">
+                      {step.label}
+                    </Link>{" "}
+                    <span className="text-mute">({step.note})</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </nav>
           <div className="mt-14 flex flex-wrap justify-center gap-2" aria-label="The five tiers">
             {TIERS.map((t) => (
               <TierBadge key={t} tier={t} />
