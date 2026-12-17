@@ -12,6 +12,10 @@ Template:
 **Open questions:** 
 ```
 
+## 2026-12-16 (late night) — Tifanie Ngo
+**Did:** Added a "New here? Start with these three" line under the home page buttons: Play the Game (about 10 minutes), Take the Quiz, Open the Lab, as numbered links. Checked on desktop and phone widths; links work, no page errors, 185 tests pass.
+**Next:** Record the demo video against the live site, following the same three steps.
+
 ## 2026-12-16 (night) — Tifanie Ngo
 **Did:** Quiz keyboard shortcuts: press 1–7 to answer and Enter or → for the next card. Each option shows its number, and a hint appears on wider screens. Shortcuts are ignored while typing in a field, with Ctrl/Cmd/Alt held, or when Enter lands on a focused button (so it never skips two cards). `lib/quiz/keys.ts` with 5 new tests (185 total); played a full quiz by keyboard in a browser with no errors.
 **Next:** Record the demo video against the live site.
