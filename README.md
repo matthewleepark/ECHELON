@@ -9,12 +9,12 @@ Echelon is a status economy: play credits buy dues, dues keep a streak, and the 
 - **Spot it first:** `/game?spot=1` hides each pressure's label until you name the tactic.
 - **Presentation mode** (`/present`): demo slides with speaker notes (N) and live demo links.
 - **Replay with tactics hidden:** after a game, replay the same seed with no pressure shown and compare what you spent.
-- **Methods** (`/methods`) explains the bots, assumptions and tests; **Findings** shows exploratory results (from `npm run exploratory`) separately from the pre-registered ones.
+- **Methods** (`/methods`) explains the bots, assumptions and tests; **Findings** shows exploratory results (from `npm run exploratory`) separately from five open questions for future testing.
 - **Compare runs:** pin a Lab run as A, change the settings, and see both runs side by side with what changed.
 - **Design explorer** (`/explore`): sweeps 24 rule designs (6 multipliers × 4 ways of handling a miss) across several seeds in a background Web Worker, plots fairness (Gini) against dues collected, and highlights the best trade-offs (the Pareto front).
 - **Responsive population and tactic test** (exploratory): an optional population that adds a `climber` and a `nudgeable` player who react to the rules and to pressure tactics. `/explore` estimates what each tactic is worth in the model by removing one at a time. Lab, sweep and tactic results download as CSV. An assumption test reruns the tactic test with each modeled reaction rate set lower and higher, and says which conclusions hold under all of them.
 - **Quiz** (`/quiz`): 13 real-app examples (each with a source); pick which tactic each one is.
-- **Findings** (`/findings`): five questions we pre-registered in [docs/PREREG.md](docs/PREREG.md), with results once the run is done.
+- **Findings** (`/findings`): five open questions in [docs/PREREG.md](docs/PREREG.md), each with a hypothesis for future testing, plus the exploratory results.
 
 No accounts, no database, no tracking. The game lives in your browser. See [CLAUDE.md](CLAUDE.md) for the rules we work by and [PLAN.md](PLAN.md) for the schedule.
 
@@ -37,14 +37,14 @@ Optional: copy `.env.example` to `.env.local` and set `ANTHROPIC_API_KEY` to tur
 npm run lint && npm test && npm run build
 ```
 
-## Pre-registered experiments
+## Future experiments (not yet run)
 
 ```bash
 npm run prereg -- --smoke   # tiny settings, prints only (safe any time)
 npm run prereg              # the real run: 1,000 players x 90 days x 20 seeds -> docs/results/prereg.json
 ```
 
-Only do the real run after every prediction in `docs/PREREG.md` is filled in and committed. `/findings` reads `docs/results/prereg.json` at build time.
+Before a real run, review the hypotheses in `docs/PREREG.md` and commit any final predictions. `/findings` reads `docs/results/prereg.json` at build time.
 
 ## Where things are
 

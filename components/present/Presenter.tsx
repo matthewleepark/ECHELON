@@ -101,10 +101,10 @@ function slides(r: Exploratory | null): Slide[] {
     },
     {
       kicker: "How we kept it honest",
-      title: "Pre-registered vs. exploratory",
+      title: "Exploratory now, open questions next",
       body: [
-        "Five questions and predictions written before any real run.",
-        "Everything else is labeled exploratory, with its assumptions on the Methods page.",
+        "Every result we show is labeled exploratory, with its assumptions on the Methods page.",
+        "Five more questions, each with a hypothesis, are ready for a future run.",
       ],
       demo: { href: "/methods", label: "Open Methods" },
       notes: "Mention every number on Methods is pulled from the code, so it can't drift.",
