@@ -29,6 +29,7 @@ export function SiteHeader() {
 export function SiteFooter() {
   return (
     <footer className="mt-16 pb-8 text-center text-xs text-mute">
+      <p className="mb-2 text-sm text-cream">Made by Tifanie Ngo and Matthew Park</p>
       Echelon is a TCSS 490 project at UW Tacoma. No accounts, no tracking: nothing you do here is recorded. Credits are
       not real money, and every rival is a simple rule, not a person or an AI.{" "}
       <Link href="/present" className="underline hover:text-cream">
