@@ -55,9 +55,10 @@ export default function Landing() {
           </div>
           <div className="panel">
             <p className="eyebrow">Findings</p>
-            <h2 className="mt-2 font-display text-3xl font-semibold">Predicted first</h2>
+            <h2 className="mt-2 font-display text-3xl font-semibold">Found while building</h2>
             <p className="mt-2 text-sm text-mute">
-              Five questions we wrote down, with our predictions, before running a single experiment.
+              What our simulations turned up, clearly labeled exploratory, plus five open questions for the next
+              version of Echelon.
             </p>
             <Link href="/findings" className="mt-3 inline-block text-sm text-gold underline">
               Read the findings
