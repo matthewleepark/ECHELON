@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PATTERNS, type PatternId } from "@/content/patterns";
 import { buildQuiz, type QuizQuestion } from "@/lib/quiz/quiz";
+import { summarizeQuiz, type QuizAnswer } from "@/lib/quiz/summary";
 
 function randomSeed(): number {
   const a = new Uint32Array(1);
@@ -16,25 +17,71 @@ export function QuizClient() {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<PatternId | null>(null);
   const [score, setScore] = useState(0);
+  const [answers, setAnswers] = useState<QuizAnswer[]>([]);
 
   const start = () => {
     setQuestions(buildQuiz(randomSeed()));
     setIndex(0);
     setPicked(null);
     setScore(0);
+    setAnswers([]);
   };
   useEffect(start, []);
 
   if (!questions) return <p className="py-20 text-center text-mute">Shuffling…</p>;
 
   if (index >= questions.length) {
+    const summary = summarizeQuiz(answers);
     return (
       <section className="panel text-center">
         <p className="eyebrow">Done</p>
         <h2 className="mt-2 font-display text-5xl font-semibold">
           {score} of {questions.length}
         </h2>
-        <p className="mx-auto mt-3 max-w-md text-sm text-mute">
+
+        <div className="mx-auto mt-6 max-w-lg text-left">
+          {summary.fooledBy.length === 0 ? (
+            <p className="rounded-xl border border-ok/50 p-4 text-sm text-ok">
+              You spotted every tactic. None of them fooled you this round.
+            </p>
+          ) : (
+            <>
+              <h3 className="font-display text-2xl font-semibold">What fooled you</h3>
+              <ul className="mt-3 space-y-3">
+                {summary.fooledBy.map((t) => (
+                  <li key={t.id} className="rounded-xl border border-danger/40 p-3 text-sm">
+                    <p className="font-semibold">
+                      {PATTERNS[t.id].name}{" "}
+                      <span className="font-normal text-mute">
+                        · missed {t.missed} of {t.asked}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-mute">
+                      You took it for{" "}
+                      {t.mistakenFor.map((m, i) => (
+                        <span key={m.id}>
+                          {i > 0 && (i === t.mistakenFor.length - 1 ? " and " : ", ")}
+                          <span className="text-cream">{PATTERNS[m.id].name}</span>
+                          {m.count > 1 && ` (${m.count}×)`}
+                        </span>
+                      ))}
+                      .
+                    </p>
+                    <p className="mt-1 text-cream">{PATTERNS[t.id].label}</p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {summary.spotted.length > 0 && summary.fooledBy.length > 0 && (
+            <p className="mt-4 text-sm text-mute">
+              Spotted every time:{" "}
+              <span className="text-ok">{summary.spotted.map((t) => PATTERNS[t.id].name).join(", ")}</span>
+            </p>
+          )}
+        </div>
+
+        <p className="mx-auto mt-6 max-w-md text-sm text-mute">
           Every example here comes from a real app and has a source. Next time an app shows you a timer, a streak, or
           a blurred profile, you&apos;ll know what it&apos;s for.
         </p>
@@ -79,6 +126,7 @@ export function QuizClient() {
               disabled={picked !== null}
               onClick={() => {
                 setPicked(id);
+                setAnswers((a) => [...a, { answer: q.answer, picked: id }]);
                 if (id === q.answer) setScore((s) => s + 1);
               }}
               className={`rounded-xl border px-4 py-3 text-left text-sm font-semibold ${style}`}

@@ -10,7 +10,7 @@ export type QuizQuestion = {
   example: string;
   source: string;
   answer: PatternId;
-  options: PatternId[]; // 4 choices, one of them the answer
+  options: PatternId[]; // all seven tactics, in the same order on every card
 };
 
 function shuffle<T>(items: readonly T[], rng: Rng): T[] {
@@ -25,11 +25,7 @@ function shuffle<T>(items: readonly T[], rng: Rng): T[] {
 export function buildQuiz(seed: number): QuizQuestion[] {
   const rng = createRng(seed);
   const all = PATTERN_IDS.flatMap((id) => PATTERNS[id].examples.map((ex) => ({ ...ex, answer: id })));
-  return shuffle(all, rng).map((q) => {
-    const distractors = shuffle(
-      PATTERN_IDS.filter((id) => id !== q.answer),
-      rng,
-    ).slice(0, 3);
-    return { ...q, options: shuffle([q.answer, ...distractors], rng) };
-  });
+  // Every card offers all seven tactics in one fixed order, so players can't narrow
+  // it down by elimination and can find each option in the same place every time.
+  return shuffle(all, rng).map((q) => ({ ...q, options: [...PATTERN_IDS] }));
 }

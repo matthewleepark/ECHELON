@@ -12,7 +12,7 @@ export default function QuizPage() {
         <p className="eyebrow">Spot the tactic</p>
         <h1 className="mt-2 font-display text-5xl font-semibold">Now try it on real apps</h1>
         <p className="mt-3 text-mute">
-          Each card is something a real app does, with a source. Pick which of the seven tactics it is.
+          Each card is something a real app does, with a source. Pick which of the seven tactics it is. All seven are on every card.
         </p>
         <div className="mt-8">
           <QuizClient />

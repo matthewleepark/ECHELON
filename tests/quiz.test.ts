@@ -12,10 +12,10 @@ describe("buildQuiz", () => {
     for (const x of q) expect(x.source).toMatch(/^https:\/\//);
   });
 
-  it("gives 4 different options including the answer", () => {
+  it("offers all seven tactics on every card, in the same order", () => {
     for (const x of buildQuiz(3)) {
-      expect(x.options).toHaveLength(4);
-      expect(new Set(x.options).size).toBe(4);
+      expect(x.options).toEqual([...PATTERN_IDS]);
+      expect(x.options).toHaveLength(7);
       expect(x.options).toContain(x.answer);
     }
   });
